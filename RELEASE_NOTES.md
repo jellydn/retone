@@ -1,3 +1,23 @@
+## Retone 1.0.0 — 2026-11-29
+
+The first stable release. Retone rewrites the selected text in any Mac app, with your own hotkey or the right-click menu, and keeps your text off provider history.
+
+- **Text styles**: Clear, Fix, Summarize, Bullets and TL;DR on number keys 1 to 5, and **More** on 6 (Concise, Professional, Technical, Simplify, Expand and your own). Each style can have its own hotkey.
+- **Right-click menu (macOS Services)**: Fix Spelling and Grammar, Improve Writing, Summarize, Bullet Points and TL;DR. Turn it on or off in **Settings → General → Right-click menu**.
+- **Local AI**: any OpenAI-compatible server, such as Llama.app, llama.cpp, Ollama or LM Studio. Servers on your LAN or Tailscale are off by default; turn on **Allow LAN and Tailscale servers** to use them.
+- **CLI providers**: Pi, OpenCode and Claude Code, each verified for no-history use. Retone refuses a CLI version that did not pass the no-history check, and refuses Codex.
+- **Streaming preview**: answers show in the popup as they arrive, with a word diff of what changed.
+- **Retry gives a different version** of the rewrite, not the same text again.
+- **Recommended models**: three small local models that passed Retone's style benchmark (`scripts/model-bench.sh`), with **Use** to fill in the model ID.
+
+Known limits:
+
+- Ad-hoc signed: grant Accessibility again after each update (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again). No automatic updates yet.
+- macOS only (Apple Silicon, macOS 14 or later). Windows and Linux support is tracked in [#71](https://github.com/jellydn/retone/issues/71).
+- The README has no GIF or video demo yet.
+
+Install: see the [README](https://github.com/jellydn/retone#installation), or download the DMG below. Update: `brew update && brew upgrade --cask retone`.
+
 ## Retone 0.1.0-beta.17 — 2026-11-27
 
 - New **Settings → General → Right-click menu (macOS Services)** switch, on by default. Turn it off and Retone ignores its right-click items (Fix Spelling and Grammar, Improve Writing, Summarize, Bullet Points and TL;DR). macOS does not let an app hide its own Services items, so when the switch is off, Settings shows **Open Keyboard Settings**: there, click **Keyboard Shortcuts › Services › Text** and turn off the Retone items to remove them from the menu.
