@@ -21,8 +21,8 @@
   <img src="docs/screenshots/preview-example.png" alt="Retone popup with a rewrite preview" width="520"/>
 </div>
 
-> [!WARNING]
-> **Beta.** Tested on macOS 26.6 and 27.2 on Apple Silicon, in TextEdit and Slack only. See [Known limits](#known-limits).
+> [!NOTE]
+> Tested on macOS 26.6 and 27.2 on Apple Silicon, in TextEdit and Slack. See [Known limits](#known-limits).
 
 ## Features
 
@@ -60,7 +60,7 @@ Run `brew update` first if `brew trust` is unknown. Or download the DMG or ZIP f
 > [!IMPORTANT]
 > Retone is ad-hoc signed, so macOS can say that it "cannot be opened". Click **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/Retone.app`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-**Updates**: the beta does not update itself. Run `brew upgrade --cask retone`, or download the new DMG.
+**Updates**: Retone does not update itself. Run `brew upgrade --cask retone`, or download the new DMG.
 
 ## Usage
 
@@ -77,6 +77,7 @@ For Summarize and TL;DR, Enter copies and ⌘Enter replaces. The [guide](doc/gui
 - Grant Accessibility again after each update (ad hoc signing): remove Retone in **System Settings → Privacy & Security → Accessibility** and add it again.
 - macOS does not let Retone hide its right-click items; Electron apps such as Slack and VS Code do not show them.
 - Codex is not verified for no-history use, so Retone refuses it.
+- macOS only. Windows and Linux support is tracked in [#71](https://github.com/jellydn/retone/issues/71).
 
 ## 📝 Documentation
 
