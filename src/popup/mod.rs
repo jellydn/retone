@@ -10,8 +10,8 @@ pub mod view;
 use crate::config::Config;
 use crate::flow::{Effect, Event, Flow, State};
 use crate::placement::{self, Rect};
-use crate::provider::{self, Cancel, Outcome, Provider, consent};
-use crate::settings::SettingsUi;
+use crate::provider::{self, Cancel, Kind, Outcome, Provider, consent};
+use crate::settings::{Page, SettingsUi};
 use crate::shared::Shared;
 use crate::styles::{MAIN, Style};
 use rune::machine::{Attempt, Effects};
@@ -45,6 +45,8 @@ pub struct Popup {
     request: Latest<(Attempt, Outcome)>,
     /// Models the local endpoint lists, fetched when the provider list opens.
     local_models: Latest<Result<Vec<String>, String>>,
+    /// The installed CLI providers with no saved model, found when the provider list opens.
+    installed: Latest<Vec<Kind>>,
     cancel: Cancel,
     links: Option<Links>,
     /// The last announcement, so a screen reader hears each change once.
@@ -59,6 +61,14 @@ pub struct Picker {
     pub selected: usize,
     /// True until the local endpoint answered with its model list.
     pub listing: bool,
+    /// Installed CLI providers with no saved model, after `choices`: their rows open Settings.
+    pub setup: Vec<Kind>,
+}
+
+impl Picker {
+    fn rows(&self) -> usize {
+        self.choices.len() + self.setup.len()
+    }
 }
 
 /// Handles and services that exist only once the app runs (none in headless scenes' setup).
@@ -97,6 +107,7 @@ impl Default for Popup {
             more: None,
             request: Latest::default(),
             local_models: Latest::default(),
+            installed: Latest::default(),
             cancel: Cancel::default(),
             links: None,
             last_spoken: None,
@@ -233,7 +244,25 @@ impl Popup {
                 provider::local::list_models(&endpoint, allow_network, key.as_ref())
             });
         }
-        self.picker = Some(Picker { choices, selected, listing });
+        if let Some(links) = self.links.as_ref() {
+            // Off the frame loop: finding a CLI reads the login shell's PATH the first time.
+            let config = self.config.clone();
+            let shared = links.shared.clone();
+            self.installed.request((config, shared), |(config, shared)| {
+                let prefs = shared.prefs();
+                config
+                    .cli_without_model()
+                    .into_iter()
+                    .filter(|&kind| consent::disabled_reason(&prefs, kind).is_none())
+                    .filter(|&kind| match config.cli_program(kind) {
+                        Ok(Some(path)) => provider::cli::is_installed(&path),
+                        Ok(None) => provider::cli::is_installed(std::path::Path::new(kind.key())),
+                        Err(_) => false,
+                    })
+                    .collect()
+            });
+        }
+        self.picker = Some(Picker { choices, selected, listing, setup: Vec::new() });
     }
 
     /// The choices without adapters the runtime guard turned off.
@@ -247,8 +276,8 @@ impl Popup {
     }
 
     pub fn move_selection(&mut self, down: bool) {
-        if let Some(picker) = self.picker.as_mut().filter(|p| !p.choices.is_empty()) {
-            let n = picker.choices.len();
+        if let Some(picker) = self.picker.as_mut().filter(|p| p.rows() > 0) {
+            let n = picker.rows();
             picker.selected = if down { (picker.selected + 1) % n } else { (picker.selected + n - 1) % n };
         }
     }
@@ -257,7 +286,13 @@ impl Popup {
     /// first when this provider and model do not have it yet.
     pub fn choose(&mut self, index: usize, tx: &mut Tx) {
         // A key with no row (a letter, or 9 in a list of 3) keeps the list open.
-        let Some(chosen) = self.picker.as_ref().and_then(|p| p.choices.get(index)).cloned() else { return };
+        let Some(picker) = self.picker.as_ref() else { return };
+        if let Some(&kind) = index.checked_sub(picker.choices.len()).and_then(|i| picker.setup.get(i)) {
+            self.picker = None;
+            self.open_provider_settings(kind, tx);
+            return;
+        }
+        let Some(chosen) = picker.choices.get(index).cloned() else { return };
         self.picker = None;
         if self.provider.as_ref() == Some(&chosen) {
             return;
@@ -298,7 +333,13 @@ impl Popup {
         let choices = self.offered(models);
         let Some(picker) = self.picker.as_mut() else { return false };
         let highlighted = picker.choices.get(picker.selected).cloned();
-        picker.selected = highlighted.and_then(|c| choices.iter().position(|x| *x == c)).unwrap_or(0);
+        // A highlighted setup row keeps its place among the setup rows, below the longer list.
+        let setup_row = picker.selected.checked_sub(picker.choices.len());
+        picker.selected = match (highlighted, setup_row) {
+            (Some(c), _) => choices.iter().position(|x| *x == c).unwrap_or(0),
+            (None, Some(row)) => choices.len() + row,
+            (None, None) => 0,
+        };
         picker.choices = choices;
         picker.listing = false;
         true
@@ -310,6 +351,10 @@ impl Popup {
         if let Some(models) = self.local_models.take() {
             // An endpoint that cannot list models leaves the saved choices as they are.
             listed = self.add_local_models(&models.unwrap_or_default());
+        }
+        if let (Some(setup), Some(picker)) = (self.installed.take(), self.picker.as_mut()) {
+            picker.setup = setup;
+            listed = true;
         }
         // Before the final answer, so a last partial never lands after it.
         let partial = self.partial.lock().map(|mut slot| slot.take()).unwrap_or_default();
@@ -324,6 +369,17 @@ impl Popup {
         }
         self.step(Event::Answer { attempt, result: outcome.answer }, tx);
         true
+    }
+
+    /// Settings at the Provider page with `kind` chosen, where the user enters its model and saves.
+    fn open_provider_settings(&mut self, kind: Kind, tx: &mut Tx) {
+        if let Some(links) = self.links.as_ref() {
+            links.settings.update(move |settings, _| {
+                settings.select_page(Page::Provider);
+                settings.choose_provider(Some(kind));
+            });
+        }
+        self.open_settings(tx);
     }
 
     pub fn open_settings(&mut self, tx: &mut Tx) {

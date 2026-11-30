@@ -96,6 +96,7 @@
   "popup.picker.hint": "↑↓ choose   ⏎ use   Esc back",
   "popup.picker.hint_loading": "Loading local models…   ↑↓ choose   ⏎ use   Esc back",
   "popup.picker.label": "Providers",
+  "popup.picker.set_up": "Choose a model in Settings…",
   "popup.picker.spoken_hint": "Arrow keys choose, Return uses, Escape goes back.",
   "popup.picker.spoken_hint_loading": "Loading local models. Arrow keys choose, Return uses, Escape goes back.",
   "popup.provider_label": "Provider: {{source}}",

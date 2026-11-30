@@ -131,6 +131,14 @@ fn picker_body(p: &Popup, k: &Kit, picker: &super::Picker) -> El {
                 .on_select(move |p: &mut Popup, tx: &mut Tx| p.choose(index, tx)),
         );
     }
+    for (offset, kind) in picker.setup.iter().enumerate() {
+        let index = picker.choices.len() + offset;
+        list = list.item(
+            ListItem::new(format!("{}  {}", index + 1, t!("popup.picker.set_up")))
+                .group(kind.name())
+                .on_select(move |p: &mut Popup, tx: &mut Tx| p.choose(index, tx)),
+        );
+    }
     let hint = if picker.listing { t!("popup.picker.hint_loading") } else { t!("popup.picker.hint") };
     col()
         .w_full()
