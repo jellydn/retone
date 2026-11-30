@@ -23,4 +23,4 @@ Retone must not keep or leak writing history, but users want their own models: a
 
 ## Consequences
 
-- A new CLI version needs a check (and a version bump in the adapter) before Retone accepts it. The check is `scripts/cli-history-check.sh`: 5 rewrites through the adapter, with every file under the CLI's data folders compared before and after. A folder time change with no file left behind (Pi makes and deletes a lock file on every start) is only a note.
+- A new CLI version needs a check (and a version bump in the adapter) before Retone accepts it. Superseded in part by [ADR 0012](0012-per-version-check-at-first-use.md): a new Pi version is checked on its first use instead. The check is `scripts/cli-history-check.sh`: 5 rewrites through the adapter, with every file under the CLI's data folders compared before and after. A folder time change with no file left behind (Pi makes and deletes a lock file on every start) is only a note.

@@ -367,8 +367,27 @@ impl Popup {
             let folder = folder.display().to_string().replacen(&home, "~", 1);
             self.adapter_warning = consent::disable(&mut links.shared.prefs(), provider.kind(), &folder).ok();
         }
+        if let (Some((version, verdict)), Some(provider), Some(links)) = (&outcome.checked, &self.provider, &self.links)
+            && let Some(revision) = provider::check_revision(provider.kind())
+        {
+            // A failed write keeps Allowed, so the next rewrite checks again.
+            consent::set_verdict(&mut links.shared.prefs(), provider.kind(), version, revision, verdict.clone()).ok();
+        }
         self.step(Event::Answer { attempt, result: outcome.answer }, tx);
         true
+    }
+
+    /// The user's consent to the first-use check of the version the last failure named (ADR 0012):
+    /// saved, then the same rewrite runs again as the check.
+    pub fn allow_check(&mut self, tx: &mut Tx) {
+        let State::Previewing { phase: crate::flow::Phase::Failed(failure), .. } = &self.flow.state else { return };
+        let (Some(version), Some(provider)) = (failure.version.clone(), self.provider.as_ref()) else { return };
+        let Some(revision) = provider::check_revision(provider.kind()) else { return };
+        if let Some(links) = self.links.as_ref() {
+            let verdict = consent::Verdict::Allowed;
+            consent::set_verdict(&mut links.shared.prefs(), provider.kind(), &version, revision, verdict).ok();
+        }
+        self.step(Event::Retry, tx);
     }
 
     /// Settings at the Provider page with `kind` chosen, where the user enters its model and saves.
@@ -437,7 +456,11 @@ impl Popup {
             |(attempt, provider, style, text, retry, cancel, mut env, shared, partial, waker)| {
                 // In the worker: the Keychain read can show a prompt.
                 if provider.kind() == provider::Kind::Local {
-                    env.local_api_key = shared.and_then(|shared| shared.api_key()).map(provider::local::ApiKey);
+                    env.local_api_key =
+                        shared.as_ref().and_then(|shared| shared.api_key()).map(provider::local::ApiKey);
+                }
+                if let (Some(revision), Some(shared)) = (provider::check_revision(provider.kind()), &shared) {
+                    env.verdicts = consent::verdicts(&shared.prefs(), provider.kind(), revision);
                 }
                 let on_partial = |so_far: &str| {
                     if let Ok(mut slot) = partial.lock() {
@@ -535,6 +558,10 @@ pub fn on_key(p: &mut Popup, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 provider::ErrorKind::TooLong => Event::ShowDropped,
                 provider::ErrorKind::Setup => {
                     p.open_settings(tx);
+                    return true;
+                }
+                provider::ErrorKind::NewVersion => {
+                    p.allow_check(tx);
                     return true;
                 }
                 _ => Event::Retry,

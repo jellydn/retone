@@ -46,7 +46,7 @@ pub fn rewrite(
     cancel: &Cancel,
     home: &Path,
 ) -> Outcome {
-    let fail = |error: Failure| Outcome { answer: Err(error), wrote_files: None };
+    let fail = |error: Failure| Outcome::answer(Err(error));
     if let Err(error) = cli::check_model("OpenCode", model) {
         return fail(Failure::new(ErrorKind::Setup, error));
     }
@@ -78,6 +78,6 @@ pub fn rewrite(
         .iter()
         .map(|dir| home.join(dir))
         .collect();
-    let run = Run { name: "OpenCode", program, verified, args, envs, data_dirs, stdin: prompt };
+    let run = Run { name: "OpenCode", program, verified, args, envs, data_dirs, stdin: prompt, first_use: None };
     cli::execute(run, &workdir, text, cancel, home)
 }

@@ -398,6 +398,7 @@ fn hint(p: &Popup, failure: &Failure) -> String {
         ErrorKind::Timeout => t!("popup.hint.timeout").into(),
         ErrorKind::Unreachable => t!("popup.hint.unreachable").into(),
         ErrorKind::Setup => t!("popup.hint.setup").into(),
+        ErrorKind::NewVersion => t!("popup.hint.new_version").into(),
         ErrorKind::Other => t!("popup.hint.other").into(),
     }
 }
@@ -443,6 +444,14 @@ fn failure_actions(k: &Kit, kind: ErrorKind) -> Vec<El> {
             vec![open_settings(ButtonVariant::Ghost), switch_model(), retry(ButtonVariant::Contrast)]
         }
         ErrorKind::Setup => vec![switch_model(), retry(ButtonVariant::Ghost), open_settings(ButtonVariant::Contrast)],
+        ErrorKind::NewVersion => vec![
+            switch_model(),
+            Button::new(t!("popup.check_version"))
+                .variant(ButtonVariant::Contrast)
+                .shortcut("↩")
+                .on_press_tx(|p: &mut Popup, tx: &mut Tx| p.allow_check(tx))
+                .build(k),
+        ],
         ErrorKind::Empty | ErrorKind::Timeout | ErrorKind::Other => {
             vec![other_style(), switch_model(), retry(ButtonVariant::Contrast)]
         }

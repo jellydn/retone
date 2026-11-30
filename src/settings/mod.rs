@@ -103,6 +103,8 @@ pub struct SettingsUi {
     pub models: Latest<Result<Vec<String>, String>>,
     pub listed_models: Option<Result<Vec<String>, String>>,
     pub disabled: Vec<(Kind, String)>,
+    /// CLI versions with a saved first-use check (ADR 0012), as a line for the Privacy page.
+    pub checked: Vec<(Kind, String)>,
     pub privacy_status: Option<String>,
     shared: Arc<Shared>,
     popup: Option<AppHandle<Popup>>,
@@ -153,6 +155,7 @@ impl SettingsUi {
             models: Latest::default(),
             listed_models: None,
             disabled: Vec::new(),
+            checked: Vec::new(),
             privacy_status: None,
             config,
             shared,
@@ -456,6 +459,29 @@ impl SettingsUi {
             .filter(|kind| *kind != Kind::Local)
             .filter_map(|kind| consent::disabled_reason(&prefs, kind).map(|reason| (kind, reason)))
             .collect();
+        self.checked = crate::provider::KINDS
+            .into_iter()
+            .filter_map(|kind| {
+                let verdicts = consent::verdicts(&prefs, kind, crate::provider::check_revision(kind)?);
+                let line = verdicts
+                    .iter()
+                    .filter_map(|(version, verdict)| match verdict {
+                        consent::Verdict::Passed => Some(t!("settings.privacy.check_passed", version = version)),
+                        consent::Verdict::Failed(entry) => {
+                            Some(t!("settings.privacy.check_failed", version = version, entry = entry))
+                        }
+                        consent::Verdict::Allowed => None,
+                    })
+                    .collect::<Vec<_>>();
+                (!line.is_empty()).then(|| (kind, line.join(" ")))
+            })
+            .collect();
+    }
+
+    /// Privacy → Check again: every saved first-use verdict of `kind` is forgotten.
+    pub fn check_again(&mut self, kind: Kind) {
+        consent::clear_verdicts(&mut self.shared.prefs(), kind).ok();
+        self.refresh_disabled();
     }
 
     fn save(&mut self) {
@@ -546,6 +572,10 @@ pub const SCENES: &[Scene] = &[
     ("styles-lotus", |s| {
         s.page = Page::Styles;
         s.config.theme = crate::theme::Theme::KanagawaLotus;
+    }),
+    ("privacy-checked-versions", |s| {
+        s.page = Page::Privacy;
+        s.checked = vec![(Kind::Pi, "1.8.0: passed. 1.9.0: saved files (sessions), not used.".into())];
     }),
     ("privacy-adapter-disabled", |s| {
         s.page = Page::Privacy;

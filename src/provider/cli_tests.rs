@@ -1,4 +1,5 @@
 use super::*;
+use crate::provider::consent::Verdict;
 use crate::provider::{Cancel, ErrorKind, claude, codex, opencode, pi};
 use crate::styles::{Style, build_single};
 use std::os::unix::fs::PermissionsExt;
@@ -70,8 +71,9 @@ fn prompt() -> String {
 #[test]
 fn pi_runs_without_session_or_tools_and_gets_the_text_only_on_stdin() {
     let stub = Stub::new("1.5.2", "echo 'The meeting moved to Tuesday.'");
-    let out = pi::rewrite(pi::VERIFIED, &stub.program, "ollama/qwen", prompt(), SECRET, &Cancel::default(), &stub.home);
-    assert_eq!(out, Outcome { answer: Ok("The meeting moved to Tuesday.".into()), wrote_files: None });
+    let out =
+        pi::rewrite(pi::VERIFIED, None, &stub.program, "ollama/qwen", prompt(), SECRET, &Cancel::default(), &stub.home);
+    assert_eq!(out, Outcome { answer: Ok("The meeting moved to Tuesday.".into()), wrote_files: None, checked: None });
     let argv = stub.record("argv");
     for flag in ["-p", "--no-session", "--no-tools", "--no-extensions", "--no-skills", "--no-context-files"] {
         assert!(argv.lines().any(|line| line == flag), "{flag} missing: {argv}");
@@ -95,6 +97,7 @@ fn a_cli_retry_shows_the_earlier_answer_in_the_prompt() {
         claude_program: "claude".into(),
         codex_program: "codex".into(),
         local_api_key: None,
+        verdicts: Default::default(),
     };
     let provider = crate::provider::Provider::Pi { model: "m".into() };
     let retry = crate::provider::Retry { previous: Some("The meeting moved to Tuesday.".into()) };
@@ -233,7 +236,7 @@ fn a_cli_that_writes_into_its_data_folder_is_reported_and_nothing_is_deleted() {
     // The fake home sits next to the stub link. A wrapper that set HOME would be one more new
     // executable for Gatekeeper to scan (see `shared_program`).
     let stub = Stub::new("1.5.2", "echo session > \"$(dirname \"$0\")/home/.pi/agent/sessions/new.jsonl\"; echo ok");
-    let out = pi::rewrite(pi::VERIFIED, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
+    let out = pi::rewrite(pi::VERIFIED, None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
     assert_eq!(out.answer, Ok("ok".into()), "the result still shows");
     assert_eq!(out.wrote_files, Some(stub.home.join(".pi/agent/sessions")));
     assert!(stub.home.join(".pi/agent/sessions/new.jsonl").exists(), "Retone never deletes CLI files");
@@ -264,12 +267,13 @@ fn cancel_kills_the_child_and_errors_are_redacted() {
         flag.cancel();
     });
     let started = rune_core::time::now();
-    let out = pi::rewrite(pi::VERIFIED, &stub.program, "m", prompt(), SECRET, &cancel, &stub.home);
+    let out = pi::rewrite(pi::VERIFIED, None, &stub.program, "m", prompt(), SECRET, &cancel, &stub.home);
     assert_eq!(out.answer.map_err(|f| f.message), Err("Cancelled.".into()));
     assert!(started.elapsed() < Duration::from_secs(5));
 
     let failing = Stub::new("1.5.2", &format!("echo 'Error: bad input {SECRET}' >&2; exit 1"));
-    let out = pi::rewrite(pi::VERIFIED, &failing.program, "m", prompt(), SECRET, &Cancel::default(), &failing.home);
+    let out =
+        pi::rewrite(pi::VERIFIED, None, &failing.program, "m", prompt(), SECRET, &Cancel::default(), &failing.home);
     assert_eq!(out.answer.map_err(|f| f.message), Err("Pi failed: bad input [selected text]".into()));
 }
 
@@ -277,7 +281,8 @@ fn cancel_kills_the_child_and_errors_are_redacted() {
 fn model_ids_that_look_like_flags_are_refused() {
     let stub = Stub::new("1.5.2", "echo never");
     for model in ["", "--tools", "a b", "x\ny"] {
-        let out = pi::rewrite(pi::VERIFIED, &stub.program, model, prompt(), SECRET, &Cancel::default(), &stub.home);
+        let out =
+            pi::rewrite(pi::VERIFIED, None, &stub.program, model, prompt(), SECRET, &Cancel::default(), &stub.home);
         assert!(out.answer.is_err(), "{model:?}");
     }
     assert_eq!(stub.record("stdin"), "");
@@ -300,9 +305,63 @@ fn a_cli_that_fails_its_version_check_says_what_it_printed_not_that_it_is_missin
         "echo 'Warning: a plugin noticed something' >&2\necho 'env: node: No such file or directory' >&2\nexit 127\n",
     )
     .expect("write");
-    let out = pi::rewrite(pi::VERIFIED, &stub.program, "m/x", prompt(), SECRET, &Cancel::default(), &stub.home);
+    let out = pi::rewrite(pi::VERIFIED, None, &stub.program, "m/x", prompt(), SECRET, &Cancel::default(), &stub.home);
     assert_eq!(
         out.answer.map_err(|f| f.message),
         Err("Pi was found but did not start: env: node: No such file or directory".into())
     );
+}
+
+fn pi_first_use(stub: &Stub, verdict: Option<Verdict>) -> Outcome {
+    let verdicts: BTreeMap<String, Verdict> = verdict.into_iter().map(|v| ("9.9.0".to_string(), v)).collect();
+    pi::rewrite(pi::VERIFIED, Some(&verdicts), &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home)
+}
+
+#[test]
+fn a_new_pi_version_asks_for_the_check_before_any_request() {
+    let stub = Stub::new("9.9.0", "echo never");
+    let out = pi_first_use(&stub, None);
+    let failure = out.answer.expect_err("not run");
+    assert_eq!((failure.kind, failure.version.as_deref()), (ErrorKind::NewVersion, Some("9.9.0")));
+    assert_eq!(stub.record("stdin"), "", "the stub never got the text");
+    assert_eq!(out.checked, None);
+}
+
+#[test]
+fn the_first_use_check_runs_in_a_private_config_copy_and_passes_when_nothing_is_saved() {
+    let stub = Stub::new("9.9.0", "echo 'Tuesday.'");
+    std::fs::write(stub.home.join(".pi/agent/auth.json"), "{}").expect("auth");
+    let out = pi_first_use(&stub, Some(Verdict::Allowed));
+    assert_eq!(out.answer, Ok("Tuesday.".into()));
+    assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Passed)));
+    let env = stub.record("env");
+    let private = env.lines().find_map(|l| l.strip_prefix("PI_CODING_AGENT_DIR=")).expect("private config");
+    assert!(!private.starts_with(&*stub.home.to_string_lossy()), "not the real folder: {private}");
+    assert!(!Path::new(private).exists(), "deleted after the run");
+    let home = rune_core::env::var("HOME").expect("HOME");
+    assert!(env.lines().any(|l| l == format!("HOME={home}")), "HOME stays real, so the guard sees real writes");
+}
+
+#[test]
+fn a_new_version_that_saves_a_session_fails_the_check_and_its_answer_is_dropped() {
+    // A refreshed auth.json is not history; a sessions folder is.
+    let body = "echo t > \"$PI_CODING_AGENT_DIR/auth.json\"; mkdir \"$PI_CODING_AGENT_DIR/sessions\"; \
+                echo s > \"$PI_CODING_AGENT_DIR/sessions/x.jsonl\"; echo 'Tuesday.'";
+    let stub = Stub::new("9.9.0", body);
+    std::fs::write(stub.home.join(".pi/agent/auth.json"), "{}").expect("auth");
+    let out = pi_first_use(&stub, Some(Verdict::Allowed));
+    assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("sessions".into()))));
+    let failure = out.answer.expect_err("dropped");
+    assert_eq!(failure.kind, ErrorKind::Setup);
+    assert!(
+        failure.message.starts_with("Pi 9.9.0 saved files during Retone's check (sessions)"),
+        "{}",
+        failure.message
+    );
+    assert_eq!(std::fs::read_to_string(stub.home.join(".pi/agent/auth.json")).ok().as_deref(), Some("{}"));
+
+    let again = Stub::new("9.9.0", "echo never");
+    let out = pi_first_use(&again, Some(Verdict::Failed("sessions".into())));
+    assert_eq!(out.answer.map_err(|f| f.kind), Err(ErrorKind::Setup), "a failed version stays refused");
+    assert_eq!(again.record("stdin"), "");
 }

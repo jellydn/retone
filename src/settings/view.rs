@@ -447,6 +447,10 @@ fn cli_row(s: &SettingsUi, k: &Kit, kind: Kind, title: &str) -> El {
     } else {
         t!("settings.provider.verified", verified = verified.join(", "))
     };
+    let checked = match crate::provider::check_revision(kind) {
+        Some(_) => format!("{checked} {}", t!("settings.provider.first_use")),
+        None => checked,
+    };
     let input = model_field(k, edit, placeholder, field);
     setting(k, &format!("{}-model", kind.key()), &TERMINAL, title, help(k, format!("{how} {checked}")), input)
 }
@@ -834,6 +838,15 @@ fn privacy_page(s: &SettingsUi, k: &Kit) -> El {
             Some((reason.clone(), k.c.warning.fg)),
             turn_on,
         ));
+    }
+    for (kind, line) in &s.checked {
+        let kind = *kind;
+        let again = Button::new(t!("settings.privacy.check_again"))
+            .variant(ButtonVariant::Ghost)
+            .on_press(move |s: &mut SettingsUi| s.check_again(kind))
+            .build(k);
+        let title = t!("settings.privacy.checked", provider = kind.name());
+        rows.push(setting(k, &format!("checked-{}", kind.key()), &TERMINAL, &title, help(k, line.clone()), again));
     }
     col().w_full().gap(16.0).child(page_title(k, t!("settings.page.privacy"))).child(card(k, "privacy-card", rows))
 }
