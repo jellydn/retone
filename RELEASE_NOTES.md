@@ -1,3 +1,12 @@
+## Retone 1.0.1 — 2026-12-01
+
+- Pi 1.7.0 verified for no-history use, next to Pi 1.5.2, 1.6.0 and 1.6.1. Before, Retone 1.0.0 refused Pi 1.7.0 with "Pi 1.7.0 is not verified for no-history use".
+- The README now has a GIF demo of a rewrite in TextEdit.
+
+Still ad-hoc signed without automatic updates: grant Accessibility again after updating (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
+Update: `brew update && brew upgrade --cask retone`, or download the DMG below.
+
 ## Retone 1.0.0 — 2026-11-29
 
 The first stable release. Retone rewrites the selected text in any Mac app, with your own hotkey or the right-click menu, and keeps your text off provider history.
