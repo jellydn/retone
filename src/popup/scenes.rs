@@ -118,7 +118,7 @@ pub const SCENES: &[Scene] = &[
         failed(p, Failure::new(ErrorKind::Unreachable, message));
     }),
     ("error-setup-example", |p| {
-        let message = "Pi 1.7.0 is not verified for no-history use. Retone supports Pi 1.5.2, 1.6.0, 1.6.1. \
+        let message = "Pi 1.8.0 is not verified for no-history use. Retone supports Pi 1.5.2, 1.6.0, 1.6.1, 1.7.0. \
                        Choose another provider or keep a verified version.";
         failed(p, Failure::new(ErrorKind::Setup, message));
         p.provider = Some(Provider::Pi { model: "anthropic/claude-haiku-5-5".into() });
