@@ -18,7 +18,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/preview-example.png" alt="Retone popup with a rewrite preview" width="520"/>
+  <img src="docs/screenshots/demo.gif" alt="Retone in TextEdit: select text, press the hotkey, the Clear rewrite streams in, press 2 for Fix, then Enter replaces the text" width="800"/>
+  <br/>
+  <sub>Select text, press your hotkey, pick a style, press Enter. <a href="docs/screenshots/demo.mp4">MP4 version</a></sub>
 </div>
 
 > [!NOTE]
