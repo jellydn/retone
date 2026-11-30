@@ -62,10 +62,16 @@ pub fn rewrite(
         stdin: prompt,
         first_use: verdicts.map(|verdicts| FirstUse {
             verdicts,
-            config: home.join(".pi/agent"),
+            config: config_dir(rune_core::env::var("PI_CODING_AGENT_DIR"), home),
             inputs: CHECK_INPUTS,
             env: "PI_CODING_AGENT_DIR",
         }),
     };
     cli::execute(run, &workdir, text, cancel, home)
+}
+
+/// The config folder a normal run reads: `PI_CODING_AGENT_DIR` (from `var`) when it is an absolute
+/// path, else `~/.pi/agent`. The first-use check links its inputs from here.
+fn config_dir(var: Option<String>, home: &Path) -> std::path::PathBuf {
+    var.filter(|dir| dir.starts_with('/')).map_or_else(|| home.join(".pi/agent"), Into::into)
 }

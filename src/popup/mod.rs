@@ -372,6 +372,7 @@ impl Popup {
         {
             // A failed write keeps Allowed, so the next rewrite checks again.
             consent::set_verdict(&mut links.shared.prefs(), provider.kind(), version, revision, verdict.clone()).ok();
+            links.settings.update(|settings, _| settings.refresh_disabled());
         }
         self.step(Event::Answer { attempt, result: outcome.answer }, tx);
         true

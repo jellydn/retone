@@ -344,7 +344,7 @@ fn the_first_use_check_runs_in_a_private_config_copy_and_passes_when_nothing_is_
 
 #[test]
 fn a_new_version_that_saves_a_session_fails_the_check_and_its_answer_is_dropped() {
-    // A refreshed auth.json is not history; a sessions folder is.
+    // A refreshed auth.json is not history (and must reach the real file); a sessions folder is.
     let body = "echo t > \"$PI_CODING_AGENT_DIR/auth.json\"; mkdir \"$PI_CODING_AGENT_DIR/sessions\"; \
                 echo s > \"$PI_CODING_AGENT_DIR/sessions/x.jsonl\"; echo 'Tuesday.'";
     let stub = Stub::new("9.9.0", body);
@@ -358,10 +358,23 @@ fn a_new_version_that_saves_a_session_fails_the_check_and_its_answer_is_dropped(
         "{}",
         failure.message
     );
-    assert_eq!(std::fs::read_to_string(stub.home.join(".pi/agent/auth.json")).ok().as_deref(), Some("{}"));
+    let auth = std::fs::read_to_string(stub.home.join(".pi/agent/auth.json")).ok();
+    assert_eq!(auth.as_deref(), Some("t\n"), "a refreshed login reaches the real file, as in a normal run");
 
     let again = Stub::new("9.9.0", "echo never");
     let out = pi_first_use(&again, Some(Verdict::Failed("sessions".into())));
     assert_eq!(out.answer.map_err(|f| f.kind), Err(ErrorKind::Setup), "a failed version stays refused");
     assert_eq!(again.record("stdin"), "");
+}
+
+#[test]
+fn a_private_folder_that_cannot_be_read_after_the_check_saves_no_verdict() {
+    let body = "mkdir \"$PI_CODING_AGENT_DIR/sessions\"; echo s > \"$PI_CODING_AGENT_DIR/sessions/x.jsonl\"; \
+                chmod 000 \"$PI_CODING_AGENT_DIR\"; echo 'Tuesday.'";
+    let stub = Stub::new("9.9.0", body);
+    let out = pi_first_use(&stub, Some(Verdict::Allowed));
+    assert_eq!(out.checked, None, "nothing proved, so the next rewrite checks again");
+    let env = stub.record("env");
+    let private = env.lines().find_map(|l| l.strip_prefix("PI_CODING_AGENT_DIR=")).expect("private config");
+    assert!(!Path::new(private).exists(), "the hidden folder is still deleted");
 }

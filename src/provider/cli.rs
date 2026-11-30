@@ -146,9 +146,9 @@ fn version_then_rewrite(
                 return Err(setup(t!("cli.check_failed", name = run.name, version = version, entry = entry)));
             }
             Some(Verdict::Allowed) => {
-                let dir = private_config(workdir, first_use)
-                    .map_err(|_| Failure::new(ErrorKind::Other, t!("provider.temp_folder")))?;
-                let before = deep_snapshot(&dir, first_use.inputs);
+                let temp_folder = |_| Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
+                let dir = private_config(workdir, first_use).map_err(temp_folder)?;
+                let before = deep_snapshot(&dir, first_use.inputs).map_err(temp_folder)?;
                 run.envs.push((first_use.env, dir.clone().into_os_string()));
                 private = Some((dir, before));
             }
@@ -163,7 +163,12 @@ fn version_then_rewrite(
     let answer = rewrite(run, workdir, text, cancel);
     let Some((dir, before)) = private else { return answer };
     let inputs = run.first_use.as_ref().map_or(&[][..], |first_use| first_use.inputs);
-    let after = deep_snapshot(&dir, inputs);
+    // A folder that cannot be read proved nothing: no verdict, so the next rewrite checks again.
+    let Ok(after) = deep_snapshot(&dir, inputs) else {
+        // Readable again, so the work folder and anything the CLI saved in it are deleted.
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).ok();
+        return answer;
+    };
     let made = after.iter().find(|(path, stamp)| before.get(*path) != Some(stamp)).map(|(path, _)| path);
     let made = made.or_else(|| before.keys().find(|path| !after.contains_key(*path)));
     if let Some(path) = made {
@@ -357,38 +362,44 @@ fn last_error_line(stderr: &str) -> String {
     line.map_or(t!("provider.no_details").into(), |line| line.trim_start_matches("Error:").trim().to_string())
 }
 
-/// A `0700` config folder inside the work folder with copies of the inputs that exist. Copies,
-/// not links: Pi locks `auth.json` next to the file a link resolves to, in the real folder.
+/// A `0700` config folder inside the work folder with links to the inputs that exist. Links, not
+/// copies: a login token that the CLI refreshes during the check lands in the real file, as in a
+/// normal run, so the old token is not left behind there. Pi also locks the real file, which a
+/// normal run does too.
 fn private_config(workdir: &WorkDir, first_use: &FirstUse) -> std::io::Result<PathBuf> {
     let dir = workdir.path().join("config");
     std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     for input in first_use.inputs {
         let source = first_use.config.join(input);
         if source.is_file() {
-            std::fs::copy(&source, dir.join(input))?;
+            std::os::unix::fs::symlink(&source, dir.join(input))?;
         }
     }
     Ok(dir)
 }
 
+type DeepSnapshot = BTreeMap<PathBuf, (u64, Option<SystemTime>, u64)>;
+
 /// Size, time and a content hash of every entry under `dir`, at every level, as the release gate
-/// records them. The copied inputs are left out: a refreshed login token is not history.
-fn deep_snapshot(dir: &Path, inputs: &[&str]) -> BTreeMap<PathBuf, (u64, Option<SystemTime>, u64)> {
+/// records them. The inputs are left out: the CLI updates them in a normal run too. Any entry that
+/// cannot be read is an error, so a folder the CLI hid cannot pass as empty.
+fn deep_snapshot(dir: &Path, inputs: &[&str]) -> std::io::Result<DeepSnapshot> {
     let mut entries = BTreeMap::new();
     let mut pending = vec![dir.to_path_buf()];
     while let Some(folder) = pending.pop() {
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+        for entry in std::fs::read_dir(&folder)? {
+            let entry = entry?;
             let path = entry.path();
             if folder == dir && inputs.iter().any(|input| entry.file_name() == *input) {
                 continue;
             }
-            let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+            let meta = std::fs::symlink_metadata(&path)?;
             if meta.is_dir() {
                 pending.push(path.clone());
             }
             let hash = if meta.is_file() {
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                std::hash::Hash::hash(&std::fs::read(&path).unwrap_or_default(), &mut hasher);
+                std::hash::Hash::hash(&std::fs::read(&path)?, &mut hasher);
                 std::hash::Hasher::finish(&hasher)
             } else {
                 0
@@ -396,7 +407,7 @@ fn deep_snapshot(dir: &Path, inputs: &[&str]) -> BTreeMap<PathBuf, (u64, Option<
             entries.insert(path, (meta.len(), meta.modified().ok(), hash));
         }
     }
-    entries
+    Ok(entries)
 }
 
 type Snapshot = BTreeMap<PathBuf, Option<(u64, SystemTime)>>;

@@ -174,6 +174,10 @@ impl SettingsUi {
         self.sub_page = None;
         self.advanced_open = false;
         self.open_select = None;
+        // The popup saves first-use verdicts while Settings stays open.
+        if page == Page::Privacy {
+            self.refresh_disabled();
+        }
     }
 
     pub fn toggle_select(&mut self, key: &'static str) {
@@ -480,8 +484,11 @@ impl SettingsUi {
 
     /// Privacy → Check again: every saved first-use verdict of `kind` is forgotten.
     pub fn check_again(&mut self, kind: Kind) {
-        consent::clear_verdicts(&mut self.shared.prefs(), kind).ok();
-        self.refresh_disabled();
+        let result = consent::clear_verdicts(&mut self.shared.prefs(), kind);
+        match result {
+            Ok(()) => self.refresh_disabled(),
+            Err(error) => self.privacy_status = Some(t!("settings.privacy.save_failed", error = error)),
+        }
     }
 
     fn save(&mut self) {
