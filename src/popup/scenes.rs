@@ -167,7 +167,13 @@ pub const SCENES: &[Scene] = &[
             local("llama3.2:1b"),
             Provider::Pi { model: "anthropic/claude-haiku-5-5".into() },
         ];
-        p.picker = Some(super::Picker { choices, selected: 2, listing: false });
+        p.picker = Some(super::Picker { choices, selected: 2, listing: false, setup: Vec::new() });
+    }),
+    ("provider-picker-setup", |p| {
+        previewing(p, Phase::Ready(REWRITE.into()), true);
+        let choices = vec![Provider::Pi { model: "anthropic/claude-haiku-5-5".into() }];
+        let setup = vec![crate::provider::Kind::ClaudeCode, crate::provider::Kind::Codex];
+        p.picker = Some(super::Picker { choices, selected: 1, listing: false, setup });
     }),
     ("consent-example", |p| {
         p.provider = Some(Provider::OpenCode { model: "opencode/beam-free".into() });

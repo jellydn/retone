@@ -162,6 +162,14 @@ enum RunError {
     Exited(String),
 }
 
+/// True when `program` resolves to a file, as a run would find it. Reads the login `PATH`, which
+/// can take seconds the first time, so call it on a worker thread.
+pub fn is_installed(program: &Path) -> bool {
+    // A name that is not found stays bare; is_absolute keeps a file in the current folder out.
+    let found = super::login_path::locate(program, super::login_path::login_path());
+    found.is_absolute() && found.is_file()
+}
+
 fn spawn_and_wait(
     run: &Run,
     workdir: &WorkDir,

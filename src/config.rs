@@ -174,6 +174,22 @@ impl Config {
         all
     }
 
+    /// The CLI providers with no saved model. The popup offers the installed ones as rows that open
+    /// Settings, because it never guesses a model.
+    pub fn cli_without_model(&self) -> Vec<Kind> {
+        let model = |kind| match kind {
+            Kind::Local => &self.local_model,
+            Kind::Pi => &self.pi_model,
+            Kind::OpenCode => &self.opencode_model,
+            Kind::ClaudeCode => &self.claude_model,
+            Kind::Codex => &self.codex_model,
+        };
+        crate::provider::KINDS
+            .into_iter()
+            .filter(|&kind| kind != Kind::Local && model(kind).trim().is_empty())
+            .collect()
+    }
+
     /// Makes `provider` the saved choice, with its model, as Settings would save it.
     pub fn choose(&mut self, provider: &Provider) {
         self.provider = Some(provider.kind());
