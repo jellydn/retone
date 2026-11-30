@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 /// Versions that passed `scripts/cli-history-check.sh`. Add one only after the check passes.
-pub const VERIFIED: &[&str] = &["1.5.2", "1.6.0", "1.6.1"];
+pub const VERIFIED: &[&str] = &["1.5.2", "1.6.0", "1.6.1", "1.7.0"];
 
 /// `verified` is [`VERIFIED`] in the app; only `retone --cli-check` passes the installed version, to test it.
 /// `prompt` goes on stdin; `text` is the selection, for the answer cap and redaction.
