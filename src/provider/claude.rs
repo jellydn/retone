@@ -21,8 +21,9 @@ pub const VERIFIED: &[&str] = &["2.1.66"];
 pub const CHECK_REVISION: u32 = 1;
 
 /// Claude Code 2.1.332 in a new config folder makes `.claude.json` (install and user IDs), a
-/// backup of it, its built-in plugin record and an empty `sessions` folder. None held the text.
-const CHECK_EXPECTED: &[&str] = &[".claude.json", "backups/**", "plugins/**", "sessions/"];
+/// backup of it, its built-in plugin record, an empty `sessions` folder and sometimes
+/// `.last-cleanup` (a timestamp, seen on a second Mac). None held the text.
+const CHECK_EXPECTED: &[&str] = &[".claude.json", ".last-cleanup", "backups/**", "plugins/**", "sessions/"];
 
 /// Claude Code has no model list command; these are the aliases its `--help` names, which always
 /// point at the latest model of each family.

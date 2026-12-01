@@ -464,7 +464,7 @@ fn claude_first_use(stub: &Stub, verdict: Verdict) -> Outcome {
 #[test]
 fn claude_start_up_state_passes_the_check_but_a_session_file_fails_it() {
     // What 2.1.332 makes in a new config folder; `sessions` may exist only empty.
-    let start_up = "d=\"$CLAUDE_CONFIG_DIR\"; echo '{}' > \"$d/.claude.json\"; mkdir -p \"$d/backups\" \"$d/plugins/store\" \"$d/sessions\"; \
+    let start_up = "d=\"$CLAUDE_CONFIG_DIR\"; echo '{}' > \"$d/.claude.json\"; date > \"$d/.last-cleanup\"; mkdir -p \"$d/backups\" \"$d/plugins/store\" \"$d/sessions\"; \
                     echo b > \"$d/backups/.claude.json.backup.1\"; echo p > \"$d/plugins/store/builtin.json\"";
     let stub = Stub::new("9.9.0", &format!("{start_up}; echo 'Tuesday.'"));
     std::fs::create_dir_all(stub.home.join(".claude")).expect("config");
