@@ -64,7 +64,7 @@ To make a new key pair (only when the old one is lost or leaked; installed copie
 ```bash
 tools=$(sh scripts/sparkle-tools.sh)
 "$tools/bin/generate_keys" --account retone-2      # prints the new public key
-"$tools/bin/generate_keys" --account retone-2 -x ~/.config/retone/sparkle/retone-sparkle-private.key
+"$tools/bin/generate_keys" --account retone-2 -x ~/.config/retone/sparkle/retone-sparkle-private-2.key
 ```
 
-Check that the public key differs from the one in `release.yml`, then set the new public key there and the new secret. After a leak, delete the old keychain item (Keychain Access, account `retone`).
+`generate_keys -x` does not overwrite a file, so the new key gets a new file name. Check that the public key differs from the one in `release.yml`, then set the new public key there and the new secret from `retone-sparkle-private-2.key`. After a leak, delete the old keychain item (Keychain Access, account `retone`).
