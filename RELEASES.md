@@ -24,7 +24,7 @@ The [Release workflow](.github/workflows/release.yml) then:
 1. runs fmt, clippy and the tests;
 2. builds `Retone.app` with `scripts/release.sh` and makes `Retone-<version>.dmg`, `Retone-<version>.zip` and `SHA256SUMS`;
 3. publishes the GitHub release. A tag with `-` (such as `-beta.1`) is a **pre-release** and is not marked latest;
-4. commits the new `Casks/retone.rb` (and `appcast.xml` when Sparkle is set up) to `main`.
+4. commits the new `Casks/retone.rb` (and `appcast.xml` when Sparkle is set up) to `main`. A pre-release skips this step, so Homebrew and Sparkle stay on the latest stable release.
 
 The tag must match the `Cargo.toml` version, or the build stops.
 
