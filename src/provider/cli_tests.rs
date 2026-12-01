@@ -111,6 +111,7 @@ fn opencode_keeps_its_data_in_memory_and_in_the_temp_folder() {
     let stub = Stub::new("2.3.0", "echo 'Done.'");
     let out = opencode::rewrite(
         opencode::VERIFIED,
+        None,
         &stub.program,
         "opencode/beam-free",
         prompt(),
@@ -136,6 +137,7 @@ fn claude_code_runs_without_sessions_tools_or_hooks() {
     let stub = Stub::new("2.1.66", "echo 'Done.'");
     let out = claude::rewrite(
         &["2.1.66"],
+        None,
         &stub.program,
         "claude-haiku-5-5",
         prompt(),
@@ -159,8 +161,16 @@ fn claude_code_runs_without_sessions_tools_or_hooks() {
 #[test]
 fn codex_runs_ephemeral_read_only_with_memories_off_and_the_prompt_on_stdin() {
     let stub = Stub::new("0.171.0", "echo 'Done.'");
-    let out =
-        codex::rewrite(&["0.171.0"], &stub.program, "gpt-6-luna", prompt(), SECRET, &Cancel::default(), &stub.home);
+    let out = codex::rewrite(
+        &["0.171.0"],
+        None,
+        &stub.program,
+        "gpt-6-luna",
+        prompt(),
+        SECRET,
+        &Cancel::default(),
+        &stub.home,
+    );
     assert_eq!(out.answer, Ok("Done.".into()));
     let argv = stub.record("argv");
     for flag in [
@@ -185,7 +195,7 @@ fn codex_runs_with_a_private_home_that_has_only_the_login() {
     std::fs::create_dir_all(&user_home).expect("codex home");
     std::fs::write(user_home.join("auth.json"), "{}").expect("auth");
     std::fs::write(user_home.join("config.toml"), "model = \"x\"").expect("config");
-    let out = codex::rewrite(&["0.171.0"], &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
+    let out = codex::rewrite(&["0.171.0"], None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
     // The child saw only the login copy (and wrote its state) in the private home.
     assert_eq!(out.answer, Ok("auth.json\nstate_5.sqlite".into()));
     assert_eq!(out.wrote_files, None, "the user's Codex home is unchanged");
@@ -199,7 +209,7 @@ fn codex_runs_with_a_private_home_that_has_only_the_login() {
 #[test]
 fn an_adapter_with_no_verified_version_refuses_every_version() {
     let stub = Stub::new("2.1.66", "echo never");
-    let out = claude::rewrite(&[], &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
+    let out = claude::rewrite(&[], None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
     assert_eq!(
         out.answer.map_err(|f| f.message),
         Err("Claude Code 2.1.66 is not verified for no-history use. No Claude Code version is verified yet. \
@@ -214,6 +224,7 @@ fn an_unverified_version_is_refused_before_any_request() {
     let stub = Stub::new("2.4.0", "echo never");
     let out = opencode::rewrite(
         opencode::VERIFIED,
+        None,
         &stub.program,
         "opencode/x",
         prompt(),
@@ -251,7 +262,7 @@ fn a_codex_session_in_an_existing_day_folder_is_reported() {
     std::fs::create_dir_all(dir.path().join("home/.codex/sessions/2026/12/01")).expect("later");
     let stub = Stub::new("0.171.0", &format!("echo s > '{}/rollout.jsonl'; echo ok", day.display()));
     let home = dir.path().join("home");
-    let out = codex::rewrite(&["0.171.0"], &stub.program, "m", prompt(), SECRET, &Cancel::default(), &home);
+    let out = codex::rewrite(&["0.171.0"], None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &home);
     assert_eq!(out.answer, Ok("ok".into()));
     // Reported as the data folder that holds the change.
     assert_eq!(out.wrote_files, Some(home.join(".codex")));
@@ -408,4 +419,85 @@ fn a_private_folder_that_cannot_be_read_after_the_check_saves_no_verdict() {
     let env = stub.record("env");
     let private = env.lines().find_map(|l| l.strip_prefix("PI_CODING_AGENT_DIR=")).expect("private config");
     assert!(!Path::new(private).exists(), "the hidden folder is still deleted");
+}
+
+#[test]
+fn pi_model_errors_name_the_cause_and_never_show_a_docs_path() {
+    // Pi 1.6.0's exact output for a model whose provider has no login.
+    let no_login = "echo 'Warning: No models match pattern \"openai-codex/gpt-6-luna\"' >&2; \
+                    printf 'No API key found for opencode-go.\\n\\nUse /login to log into a provider via OAuth or API key. See:\\n  %s/x/docs/providers.md\\n  %s/x/docs/models.md\\n' \"$HOME\" \"$HOME\" >&2; exit 1";
+    let unknown =
+        "echo 'Error: Model \"nosuch/zzz\" not found. Use --list-models to see available models.' >&2; exit 1";
+    for (body, model, expected) in [
+        (no_login, "opencode-go/hy4-flash-free", "Pi 1.5.2 has no login for opencode-go."),
+        (unknown, "nosuch/zzz", "Model nosuch/zzz is not known to Pi 1.5.2."),
+    ] {
+        let stub = Stub::new("1.5.2", body);
+        let out =
+            pi::rewrite(pi::VERIFIED, None, &stub.program, model, prompt(), SECRET, &Cancel::default(), &stub.home);
+        let failure = out.answer.expect_err("failed");
+        assert_eq!(failure.kind, ErrorKind::Setup, "{}", failure.message);
+        assert!(failure.message.starts_with(expected), "{}", failure.message);
+        assert!(!failure.message.contains(".md"), "no docs path: {}", failure.message);
+    }
+}
+
+#[test]
+fn an_unknown_failure_never_ends_on_a_path_line() {
+    let stub = Stub::new("1.5.2", "printf 'Connection refused.\\n  /usr/lib/x/docs/models.md\\n' >&2; exit 1");
+    let out = pi::rewrite(pi::VERIFIED, None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
+    assert_eq!(out.answer.map_err(|f| f.message), Err("Pi failed: Connection refused.".into()));
+}
+
+fn claude_first_use(stub: &Stub, verdict: Verdict) -> Outcome {
+    let verdicts = BTreeMap::from([("9.9.0".to_string(), verdict)]);
+    claude::rewrite(&[], Some(&verdicts), &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home)
+}
+
+#[test]
+fn claude_start_up_state_passes_the_check_but_a_session_file_fails_it() {
+    // What 2.1.332 makes in a new config folder; `sessions` may exist only empty.
+    let start_up = "d=\"$CLAUDE_CONFIG_DIR\"; echo '{}' > \"$d/.claude.json\"; mkdir -p \"$d/backups\" \"$d/plugins/store\" \"$d/sessions\"; \
+                    echo b > \"$d/backups/.claude.json.backup.1\"; echo p > \"$d/plugins/store/builtin.json\"";
+    let stub = Stub::new("9.9.0", &format!("{start_up}; echo 'Tuesday.'"));
+    std::fs::create_dir_all(stub.home.join(".claude")).expect("config");
+    std::fs::write(stub.home.join(".claude/settings.json"), "{}").expect("settings");
+    let out = claude_first_use(&stub, Verdict::Allowed);
+    assert_eq!((out.answer, out.checked), (Ok("Tuesday.".into()), Some(("9.9.0".into(), Verdict::Passed))));
+    let env = stub.record("env");
+    let private = env.lines().find_map(|l| l.strip_prefix("CLAUDE_CONFIG_DIR=")).expect("private config");
+    assert!(!private.starts_with(&*stub.home.to_string_lossy()), "not the real folder: {private}");
+    assert!(env.contains("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"));
+
+    let saves =
+        Stub::new("9.9.0", &format!("{start_up}; echo s > \"$CLAUDE_CONFIG_DIR/sessions/x.jsonl\"; echo 'Tuesday.'"));
+    let out = claude_first_use(&saves, Verdict::Allowed);
+    assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("sessions".into()))));
+    assert!(out.answer.is_err(), "the answer is dropped");
+}
+
+#[test]
+fn claude_without_a_login_in_the_check_says_why_and_saves_no_verdict() {
+    let stub = Stub::new("9.9.0", "echo 'Not logged in · Please run /login'; exit 1");
+    let out = claude_first_use(&stub, Verdict::Allowed);
+    let failure = out.answer.expect_err("no login");
+    assert_eq!(failure.kind, ErrorKind::Setup);
+    assert!(failure.message.contains("cannot read a login saved in the Keychain"), "{}", failure.message);
+    assert_eq!(out.checked, None, "the next rewrite checks again");
+}
+
+#[test]
+fn the_codex_check_watches_its_private_home_and_fails_on_a_database() {
+    let start_up = "d=\"$CODEX_HOME\"; echo id > \"$d/installation_id\"; mkdir -p \"$d/tmp\" \"$d/skills/.system\"; \
+                    echo a > \"$d/tmp/arg0-macos\"; echo s > \"$d/skills/.system/SKILL.md\"";
+    let verdicts = BTreeMap::from([("9.9.0".to_string(), Verdict::Allowed)]);
+    let run = |stub: &Stub| {
+        codex::rewrite(&[], Some(&verdicts), &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home)
+    };
+    let clean = Stub::new("9.9.0", &format!("{start_up}; echo 'Tuesday.'"));
+    assert_eq!(run(&clean).checked, Some(("9.9.0".into(), Verdict::Passed)));
+    let db = Stub::new("9.9.0", &format!("{start_up}; echo t > \"$CODEX_HOME/state_5.sqlite\"; echo 'Tuesday.'"));
+    let out = run(&db);
+    assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("state_5.sqlite".into()))));
+    assert!(out.answer.is_err());
 }

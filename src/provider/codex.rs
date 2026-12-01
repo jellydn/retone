@@ -9,13 +9,24 @@
 //! `CODEX_HOME` in Retone's private temp folder, deleted after the run, with only a copy of the
 //! user's `auth.json` for the login. The user's Codex home is never written.
 
-use super::cli::{self, Run, WorkDir};
+use super::cli::{self, FirstUse, Run, WorkDir};
+use super::consent::Verdict;
 use super::{Cancel, ErrorKind, Failure, Outcome};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Versions that passed `scripts/cli-history-check.sh`. Add one only after the check passes.
 pub const VERIFIED: &[&str] = &[];
+
+/// Goes up when the flags or environment below change, so a saved first-use verdict (ADR 0012)
+/// does not cover a new command line.
+pub const CHECK_REVISION: u32 = 1;
+
+/// What Codex 0.172.0 makes in a new home before it sends anything, and which holds no text. Its
+/// SQLite databases are not here: their tables can hold prompts (threads, logs, memories), so
+/// they fail the check.
+const CHECK_EXPECTED: &[&str] = &["installation_id", "tmp/", "skills/"];
 
 const DISABLED_FEATURES: [&str; 11] = [
     "shell_tool",
@@ -32,9 +43,13 @@ const DISABLED_FEATURES: [&str; 11] = [
 ];
 
 /// `verified` is [`VERIFIED`] in the app; only `retone --cli-check` passes the installed version, to test it.
+/// `verdicts` are the saved first-use checks of other versions; None refuses every other version.
+/// The check watches the private Codex home that every run already uses.
 /// `prompt` goes on stdin; `text` is the selection, for the answer cap and redaction.
+#[allow(clippy::too_many_arguments)]
 pub fn rewrite(
     verified: &[&str],
+    verdicts: Option<&BTreeMap<String, Verdict>>,
     program: &Path,
     model: &str,
     prompt: String,
@@ -78,7 +93,14 @@ pub fn rewrite(
         envs,
         data_dirs: data_dirs(&user_home),
         stdin: prompt,
-        first_use: None,
+        first_use: verdicts.map(|verdicts| FirstUse {
+            verdicts,
+            config: None,
+            inputs: &["auth.json"],
+            expected: CHECK_EXPECTED,
+            env: "CODEX_HOME",
+        }),
+        explain: None,
     };
     cli::execute(run, &workdir, text, cancel, home)
 }
@@ -99,6 +121,7 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
         data_dirs: data_dirs(&user_home),
         stdin: String::new(),
         first_use: None,
+        explain: None,
     };
     let output = cli::list(&run, &workdir)?;
     parse_models(&output).ok_or_else(|| t!("cli.list_failed", name = "Codex", error = t!("cli.list_unreadable")))

@@ -663,7 +663,11 @@ pub const SCENES: &[Scene] = &[
     }),
     ("privacy-checked-versions", |s| {
         s.page = Page::Privacy;
-        s.checked = vec![(Kind::Pi, "1.8.0: passed. 1.9.0: saved files (sessions), not used.".into())];
+        s.checked = vec![
+            (Kind::Pi, "1.8.0: passed. 1.9.0: saved files (sessions), not used.".into()),
+            (Kind::ClaudeCode, "2.1.332: passed.".into()),
+            (Kind::Codex, "0.172.0: saved files (goals_1.sqlite), not used.".into()),
+        ];
     }),
     ("privacy-adapter-disabled", |s| {
         s.page = Page::Privacy;
