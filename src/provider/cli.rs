@@ -211,6 +211,13 @@ fn version_then_rewrite(
     };
     let made = after.iter().find(|(path, stamp)| before.get(*path) != Some(stamp)).map(|(path, _)| path);
     let made = made.or_else(|| before.keys().find(|path| !after.contains_key(*path)));
+    // A run that timed out or was cancelled was stopped part way: what it left proves nothing
+    // either way (Claude Code leaves its session lock), so no verdict, and the next rewrite
+    // checks again. Only a run that finished saves Passed or Failed.
+    let stopped = cancel.is_cancelled() || matches!(&answer, Err(failure) if failure.kind == ErrorKind::Timeout);
+    if stopped {
+        return answer;
+    }
     if let Some(path) = made {
         let entry = path.strip_prefix(&dir).ok().and_then(|p| p.components().next());
         let entry = entry.map_or_else(|| ".".into(), |c| c.as_os_str().to_string_lossy().into_owned());
@@ -218,7 +225,7 @@ fn version_then_rewrite(
         // The answer is dropped: this version keeps history.
         return Err(setup(t!("cli.check_failed", name = run.name, version = version, entry = entry)));
     }
-    // A run that did not finish proved nothing; the next rewrite checks again.
+    // A run that failed for another reason did not show a clean answer; the next rewrite checks again.
     if answer.is_ok() {
         *checked = Some((version, Verdict::Passed));
     }
