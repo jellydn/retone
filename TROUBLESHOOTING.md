@@ -67,7 +67,7 @@ The items are macOS Services, so they show only in apps that support Services: m
 
 ## Automatic updates (Sparkle)
 
-- Only DMG and ZIP installs of a release that ships with Sparkle update themselves; **Settings** shows which way your copy updates. Retone 1.0.3 and earlier have no automatic updates.
+- DMG and ZIP installs of 1.0.4 and later update themselves; **Settings** shows which way your copy updates. Retone 1.0.3 and earlier have no automatic updates.
 - The feed is https://jellydn.github.io/retone/appcast.xml. Sparkle installs an update only when its EdDSA signature matches the key built into Retone. Apple does not notarize the update.
 - "The update is improperly signed": Sparkle refused a file that does not match Retone's key. Do not install it by hand; download the release from GitHub and check it with `SHA256SUMS`.
 - After an update, grant Accessibility again (see above).

@@ -1,3 +1,13 @@
+## Retone 1.0.4 — 2026-12-01
+
+- **Automatic updates (DMG and ZIP installs).** Retone now checks for updates once a day, or when you choose **Check for Updates…** in the menu-bar item. It asks before it installs one, and replaces the app in place. The feed is https://jellydn.github.io/retone/appcast.xml.
+- **Signed with Retone's own key.** Sparkle installs an update only when its EdDSA signature matches the key built into Retone. Apple does not notarize these updates.
+- **Homebrew installs do not change.** They never update themselves: use `brew update && brew upgrade --cask retone`.
+
+**Upgrade from 1.0.3 or earlier once by hand:** those versions have no updater. Download the DMG below (or use Homebrew). Later versions then come automatically.
+
+Still ad-hoc signed: grant Accessibility again after each update, also after an automatic update (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
 ## Retone 1.0.3 — 2026-12-01
 
 - **New Claude Code, Codex and OpenCode versions get a check, not an error.** Like Pi in 1.0.2, the first rewrite with a version Retone has not verified asks once: press **Check this version**. Retone runs that rewrite with a private config folder, which it deletes afterwards. It keeps the answer only if the CLI saved nothing there apart from a short list of start-up files that hold no text (such as an install ID or a run log). Settings → Privacy lists each checked version, with **Check again**. The provider list (⌘P) and the Settings rows for these CLIs lead to this check instead of the old "not verified" error.
