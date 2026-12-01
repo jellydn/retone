@@ -139,6 +139,18 @@ fn version_then_rewrite(
     };
     let not_verified =
         |found: &str| setup(t!("cli.not_verified", name = run.name, found = found, supported = supported));
+    // A private folder that the adapter owns (Codex, OpenCode) exists before `--version`, so its
+    // baseline is taken first: a file that the probe makes counts against the check too.
+    let mut own_before = match &run.first_use {
+        Some(first_use) if first_use.config.is_none() => {
+            let dir = run.envs.iter().find(|(key, _)| *key == first_use.env).map(|(_, own)| PathBuf::from(own));
+            dir.map(|dir| {
+                let before = deep_snapshot(&dir, first_use);
+                (dir, before)
+            })
+        }
+        _ => None,
+    };
     let version = match spawn_and_wait(run, workdir, &version_args, "", cancel, VERSION_DEADLINE, usize::MAX) {
         Ok(output) => parse_version(&output).ok_or_else(|| not_verified(t!("cli.unknown_version")))?,
         Err(RunError::Cancelled) => return Err(Failure::cancelled()),
@@ -165,21 +177,20 @@ fn version_then_rewrite(
             }
             Some(Verdict::Allowed) => {
                 let temp_folder = |_| Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
-                let dir = match &first_use.config {
+                let (dir, before) = match &first_use.config {
                     Some(config) => {
                         let dir = private_config(workdir, config, first_use.inputs).map_err(temp_folder)?;
                         run.envs.push((first_use.env, dir.clone().into_os_string()));
-                        dir
+                        let before = deep_snapshot(&dir, first_use).map_err(temp_folder)?;
+                        (dir, before)
                     }
                     // The adapter always sets it; a missing one would check nothing, so it is refused.
-                    None => run
-                        .envs
-                        .iter()
-                        .find(|(key, _)| *key == first_use.env)
-                        .map(|(_, own)| PathBuf::from(own))
-                        .ok_or_else(|| Failure::new(ErrorKind::Other, t!("provider.temp_folder")))?,
+                    None => {
+                        let missing = || Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
+                        let (dir, before) = own_before.take().ok_or_else(missing)?;
+                        (dir, before.map_err(temp_folder)?)
+                    }
                 };
-                let before = deep_snapshot(&dir, first_use).map_err(temp_folder)?;
                 private = Some((dir, before));
             }
             None => {
@@ -416,10 +427,11 @@ pub fn strip_ansi(text: &str) -> String {
 }
 
 /// The line that names the problem: the last one with "error", else the last non-empty one. A line
-/// that is only a path is a pointer to help (Pi ends with its docs), not the problem.
+/// that is only a path is a pointer to help (Pi ends with its docs), not the problem; a path with
+/// a message after it (`/x/y: No such file`) is kept. A home folder can have spaces in its name.
 fn last_error_line(stderr: &str) -> String {
     let clean = strip_ansi(stderr);
-    let is_path = |line: &str| !line.contains(' ') && (line.starts_with('/') || line.starts_with("~/"));
+    let is_path = |line: &str| (line.starts_with('/') || line.starts_with("~/")) && !line.contains(": ");
     let lines: Vec<&str> = clean.lines().map(str::trim).filter(|line| !line.is_empty() && !is_path(line)).collect();
     let line = lines.iter().rev().find(|line| line.to_ascii_lowercase().contains("error")).or(lines.last());
     line.map_or(t!("provider.no_details").into(), |line| line.trim_start_matches("Error:").trim().to_string())

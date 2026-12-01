@@ -51,7 +51,7 @@ Retone asks for consent the first time it sends text to a provider and model, an
 
 ## Rules for every CLI provider
 
-- Retone checks the CLI version and refuses versions it does not know.
+- Retone checks the CLI version. A version that is not verified is checked once, on its first rewrite after you press **Check this version**: Retone keeps the answer and remembers the version only if the CLI saved nothing. A version that failed the check, or whose version Retone cannot read, is refused. Settings → Privacy lists the checked versions, with **Check again**.
 - The text goes on stdin, never in arguments, so other processes cannot read it from the process list.
 - Each run uses a `0700` temporary folder that Retone deletes afterwards.
 - A guard compares the CLI's own data folders before and after each run (Pi: `~/.pi/agent/sessions`; OpenCode: its `~/.local/share`, `~/.local/state`, `~/.cache` and `~/.config` folders; Claude Code: `~/.claude/projects`; Codex: `~/.codex/sessions` and `~/.codex/memories`). When one changes, Retone turns that adapter off and names the folder. Other locations are not watched.

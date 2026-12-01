@@ -444,9 +444,16 @@ fn pi_model_errors_name_the_cause_and_never_show_a_docs_path() {
 
 #[test]
 fn an_unknown_failure_never_ends_on_a_path_line() {
-    let stub = Stub::new("1.5.2", "printf 'Connection refused.\\n  /usr/lib/x/docs/models.md\\n' >&2; exit 1");
-    let out = pi::rewrite(pi::VERIFIED, None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
-    assert_eq!(out.answer.map_err(|f| f.message), Err("Pi failed: Connection refused.".into()));
+    // A home folder with a space, and a path that is part of the message, which stays.
+    for (tail, expected) in [
+        ("  /Users/Jane Doe/x/docs/models.md", "Pi failed: Connection refused."),
+        ("/opt/x/models.json: permission denied", "Pi failed: /opt/x/models.json: permission denied"),
+    ] {
+        let body = format!("printf 'Connection refused.\\n%s\\n' '{tail}' >&2; exit 1");
+        let stub = Stub::new("1.5.2", &body);
+        let out = pi::rewrite(pi::VERIFIED, None, &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home);
+        assert_eq!(out.answer.map_err(|f| f.message), Err(expected.into()));
+    }
 }
 
 fn claude_first_use(stub: &Stub, verdict: Verdict) -> Outcome {
@@ -507,4 +514,13 @@ fn the_codex_check_watches_its_private_home_and_fails_on_a_database() {
     let out = run(&db);
     assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("state_5.sqlite".into()))));
     assert!(out.answer.is_err());
+
+    // A database that `--version` already makes still fails: the baseline comes before the probe.
+    let probe =
+        "if [ \"$1\" = --version ]; then echo t > \"$CODEX_HOME/state_5.sqlite\"; echo 'tool v9.9.0'; exit 0; fi";
+    let early = Stub::new("9.9.0", "echo 'Tuesday.'");
+    let body = early.program.parent().expect("dir").join("body.sh");
+    let script = std::fs::read_to_string(&body).expect("body");
+    std::fs::write(&body, format!("{probe}\n{script}")).expect("write");
+    assert_eq!(run(&early).checked, Some(("9.9.0".into(), Verdict::Failed("state_5.sqlite".into()))));
 }
