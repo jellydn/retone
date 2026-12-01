@@ -1,3 +1,16 @@
+## Retone 1.0.3-beta.1 — 2026-12-01
+
+Pre-release for testing. Homebrew stays on 1.0.2; download the DMG below.
+
+- **New Claude Code, Codex and OpenCode versions get a check, not an error.** Like Pi in 1.0.2, the first rewrite with a version Retone has not verified asks once: press **Check this version**. Retone runs that rewrite with a private config folder and keeps the answer only if the CLI saved nothing. Settings → Privacy lists each checked version, with **Check again**.
+- **Codex 0.172.0 fails this check**: it saves SQLite databases that can hold prompts, so Retone does not use it.
+- **Clearer Pi errors.** A model whose provider has no login now says "Pi 1.6.0 has no login for opencode-go. Run pi in Terminal and use /login, or switch model.", not a path to Pi's docs. A model Pi does not know says so too.
+- Claude Code runs with auto memory off (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`). Claude Code 2.1.332 kept a memory folder per run without it.
+
+Not tested yet: pressing **Check this version** in the running app for Claude Code, Codex and OpenCode.
+
+Still ad-hoc signed without automatic updates: grant Accessibility again after updating (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
 ## Retone 1.0.2 — 2026-12-01
 
 - **New Pi versions work without a Retone update.** The first rewrite with a Pi version Retone has not verified asks once: press **Check this version**, and Retone runs that rewrite with a private config folder for Pi. If Pi saves nothing, Retone keeps the answer and remembers the version. If Pi saves a file, Retone drops the answer and does not use that version. Settings → Privacy lists the checked versions, with **Check again**.
