@@ -109,7 +109,11 @@ snapshot() {
 		fi
 	done
 	if [ -n "$ignore" ]; then
-		{ grep -v -E "$ignore" "$out.raw" || true; } >"$out.kept"
+		# Status 1 means every line was left out; any other failure stops the check.
+		grep -v -E "$ignore" "$out.raw" >"$out.kept" || [ $? -eq 1 ] || {
+			echo "FAIL: cannot filter the snapshot. The check is not complete." >&2
+			exit 1
+		}
 		mv "$out.kept" "$out.raw"
 	fi
 	LC_ALL=C sort "$out.raw" >"$out"
