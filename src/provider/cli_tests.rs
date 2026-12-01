@@ -474,6 +474,13 @@ fn claude_start_up_state_passes_the_check_but_a_session_file_fails_it() {
     let out = claude_first_use(&saves, Verdict::Allowed);
     assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("sessions".into()))));
     assert!(out.answer.is_err(), "the answer is dropped");
+
+    // A regular file cannot pass as the expected empty folder.
+    let start_up_file = start_up.replace("\"$d/sessions\"", "");
+    let as_file =
+        Stub::new("9.9.0", &format!("{start_up_file}; echo s > \"$CLAUDE_CONFIG_DIR/sessions\"; echo 'Tuesday.'"));
+    let out = claude_first_use(&as_file, Verdict::Allowed);
+    assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("sessions".into()))));
 }
 
 #[test]

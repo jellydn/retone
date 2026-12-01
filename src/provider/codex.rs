@@ -26,7 +26,7 @@ pub const CHECK_REVISION: u32 = 1;
 /// What Codex 0.172.0 makes in a new home before it sends anything, and which holds no text. Its
 /// SQLite databases are not here: their tables can hold prompts (threads, logs, memories), so
 /// they fail the check.
-const CHECK_EXPECTED: &[&str] = &["installation_id", "tmp/", "skills/"];
+const CHECK_EXPECTED: &[&str] = &["installation_id", "tmp/**", "skills/**"];
 
 const DISABLED_FEATURES: [&str; 11] = [
     "shell_tool",

@@ -90,9 +90,9 @@ pub struct FirstUse<'a> {
     pub config: Option<PathBuf>,
     /// Paths in the private folder that reaching the model needs, such as the login.
     pub inputs: &'static [&'static str],
-    /// Paths in the private folder that the CLI makes on every start in a new folder, such as an
-    /// install ID; `dir/` also covers everything in it. Each was checked to hold no text, and all
-    /// are deleted with the folder. Anything else that the run makes fails the check.
+    /// Paths in the private folder that the CLI makes on every start in a new folder: `x` a regular
+    /// file (an install ID), `x/` an empty folder, `x/**` a folder and everything in it. Each was
+    /// checked to hold no text, and all are deleted with the folder. Anything else fails the check.
     pub expected: &'static [&'static str],
     /// The variable that points the CLI at a config folder. `HOME` stays real: a temp `HOME` would
     /// hide a write to the real folders instead of showing it to the runtime guard.
@@ -455,20 +455,24 @@ fn deep_snapshot(dir: &Path, first_use: &FirstUse) -> std::io::Result<DeepSnapsh
             let entry = entry?;
             let path = entry.path();
             let relative = path.strip_prefix(dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-            // `dir/` leaves out the folder and all in it; a plain name leaves out only that entry,
-            // so a file in an expected empty folder (Claude's `sessions`) still shows.
+            let meta = std::fs::symlink_metadata(&path)?;
+            // Typed, so a file cannot pass as an expected folder: `x` is a regular file, `x/` an
+            // empty folder (what it holds is still checked), `x/**` a folder and all in it.
             let mut skip_all = false;
             let mut skip = first_use.inputs.contains(&relative.as_str());
             for item in first_use.expected {
-                match item.strip_suffix('/') {
-                    Some(folder) if relative == folder || relative.starts_with(item) => skip_all = true,
-                    _ => skip |= relative == *item,
+                if let Some(folder) = item.strip_suffix("/**") {
+                    let inside = relative.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'));
+                    skip_all |= inside || (relative == folder && meta.is_dir());
+                } else if let Some(folder) = item.strip_suffix('/') {
+                    skip |= relative == folder && meta.is_dir();
+                } else {
+                    skip |= relative == *item && meta.is_file();
                 }
             }
             if skip_all {
                 continue;
             }
-            let meta = std::fs::symlink_metadata(&path)?;
             if meta.is_dir() {
                 pending.push(path.clone());
             }

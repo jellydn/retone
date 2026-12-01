@@ -21,7 +21,7 @@ pub const CHECK_REVISION: u32 = 1;
 
 /// OpenCode 2.4.2 makes its run log (run metadata, no text, as in spike S6) and an empty `repos`
 /// folder in the private data folder.
-const CHECK_EXPECTED: &[&str] = &["data/opencode/log/", "data/opencode/repos"];
+const CHECK_EXPECTED: &[&str] = &["data/opencode/log/**", "data/opencode/repos/"];
 
 const CONFIG: &str = r#"{
   "$schema": "https://opencode.ai/config.json",
