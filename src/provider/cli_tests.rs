@@ -524,3 +524,35 @@ fn the_codex_check_watches_its_private_home_and_fails_on_a_database() {
     std::fs::write(&body, format!("{probe}\n{script}")).expect("write");
     assert_eq!(run(&early).checked, Some(("9.9.0".into(), Verdict::Failed("state_5.sqlite".into()))));
 }
+
+#[test]
+fn a_check_run_that_is_stopped_part_way_saves_no_verdict() {
+    // Claude Code leaves a session lock when it is stopped; a stopped run proves nothing.
+    let stub = Stub::new(
+        "9.9.0",
+        "mkdir \"$CLAUDE_CONFIG_DIR/sessions\"; echo l > \"$CLAUDE_CONFIG_DIR/sessions/1.json\"; sleep 30",
+    );
+    let cancel = Cancel::default();
+    let flag = cancel.clone();
+    let env = stub.home.join("record/env");
+    // Cancel only once the session file exists, so the test shows that this file is ignored.
+    let waiter = std::thread::spawn(move || {
+        for _ in 0..500 {
+            let config = std::fs::read_to_string(&env)
+                .ok()
+                .and_then(|env| env.lines().find_map(|l| l.strip_prefix("CLAUDE_CONFIG_DIR=").map(PathBuf::from)));
+            if config.is_some_and(|dir| dir.join("sessions/1.json").exists()) {
+                flag.cancel();
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        flag.cancel();
+        false
+    });
+    let verdicts = BTreeMap::from([("9.9.0".to_string(), Verdict::Allowed)]);
+    let out = claude::rewrite(&[], Some(&verdicts), &stub.program, "m", prompt(), SECRET, &cancel, &stub.home);
+    assert!(waiter.join().expect("waiter"), "the session file was written before the cancel");
+    assert_eq!(out.checked, None, "the next rewrite checks again");
+    assert_eq!(out.answer.map_err(|f| f.message), Err("Cancelled.".into()));
+}

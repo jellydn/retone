@@ -78,3 +78,7 @@ Evidence (acx-mac, 2026-12-01, a second Mac with other logins):
 - Codex 0.172.0 (ChatGPT login): the first-use check failed (`goals_1.sqlite`) in 2 of 2 runs, as expected. The release gate had 5 of 5 answers but failed on `~/.codex/logs_2.sqlite-wal` and `-shm`. Only the user's own Codex app-server daemon had the WAL open, and no prompt marker was in it. So the daemon is the likely cause, not proved; a clean gate needs the daemon stopped.
 - Pi 1.7.0, a model with no login: "Pi 1.7.0 has no login for anthropic. Run pi in Terminal and use /login, or switch model."
 - OpenCode 2.4.3: no verdict, because the free models are at their usage limit.
+
+## Amendment (2026-12-01): a run that is stopped saves no verdict
+
+Accepted by the user. A check run that times out or is cancelled saves no verdict, even when it left files in the private folder: a CLI stopped part way can leave a lock or session file (Claude Code 2.1.332 leaves `sessions/<pid>.json`), which proves nothing about a finished run. The consent stays, so the next rewrite runs the check again. Only a run that finished saves a verdict: Passed when it gave an answer and saved nothing unexpected, Failed when it saved something unexpected.
