@@ -17,10 +17,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     env:
-      # Repo variable (public key) and secret (private key). Without them the release has no
-      # automatic updates; Sparkle is not embedded rather than embedded without verification.
-      # Only the last step gets the private key: build scripts and proc macros run in the others.
-      SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+      # Retone's EdDSA public key (generate_keys --account retone -p); it goes into Info.plist as
+      # SUPublicEDKey. Sparkle is embedded only when the SPARKLE_PRIVATE_KEY secret is also set, so
+      # no release can check a feed that nobody can sign. Only the last step gets the private key:
+      # build scripts and proc macros run in the others.
+      SPARKLE_PUBLIC_KEY: lsr8SLkUzhW9Hm9mB3k8Chc7Uc1kUjjXTIj85A8gzs0=
       HAS_SPARKLE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
     steps:
       # No token in .git/config while dependencies build; the last step pushes with its own.
@@ -34,7 +35,7 @@ jobs:
       - run: cargo clippy --locked --all-targets
       - run: cargo test --locked
       - name: Fetch Sparkle (only with a key)
-        if: env.SPARKLE_PUBLIC_KEY != '' && env.HAS_SPARKLE_KEY == 'true'
+        if: env.HAS_SPARKLE_KEY == 'true'
         run: |
           # A separate assignment, so a failed download or checksum fails this step.
           tools=$(sh scripts/sparkle-tools.sh)
@@ -81,8 +82,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/retone.rb
-          # appcast.xml exists only after the first release signed for Sparkle.
-          if [ -f appcast.xml ]; then git add appcast.xml; fi
+          # docs/appcast.xml exists only after the first release signed for Sparkle. GitHub Pages
+          # serves docs/ from main, so this push also publishes the feed.
+          if [ -f docs/appcast.xml ]; then git add docs/appcast.xml; fi
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "chore: update cask and appcast for v$version [skip ci]"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main
