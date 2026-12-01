@@ -23,6 +23,7 @@
   "cli.check_failed": "{{name}} {{version}} saved files during Retone's check ({{entry}}), so Retone does not use this version. Nothing was deleted.",
   "cli.failed": "{{name}} failed: {{error}}",
   "cli.list_failed": "{{name}} could not list its models: {{error}} Type the exact model ID.",
+  "cli.list_no_home": "HOME is not set.",
   "cli.list_unreadable": "its output is not a model list.",
   "cli.new_version": "{{name}} {{version}} is new to Retone. Retone can check it on this rewrite: {{name}} runs with a private copy of its settings, and Retone keeps no answer if it saves anything.",
   "cli.no_text": "{{name}} returned no text.",

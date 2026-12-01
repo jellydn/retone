@@ -249,8 +249,13 @@ impl SettingsUi {
         if self.cli_models_for == key && !failed {
             return;
         }
-        let Some(home) = rune_core::env::var("HOME").map(std::path::PathBuf::from) else { return };
         self.cli_models_for = key;
+        let Some(home) = rune_core::env::var("HOME").map(std::path::PathBuf::from) else {
+            // No request starts, so the row must not say it is loading.
+            let error = t!("cli.list_failed", name = kind.name(), error = t!("cli.list_no_home"));
+            self.listed_cli_models = Some((kind, Err(error)));
+            return;
+        };
         self.listed_cli_models = None;
         self.cli_models.request((kind, program, home), |(kind, program, home)| {
             (kind, crate::provider::list_cli_models(kind, &program, &home))
