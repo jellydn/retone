@@ -42,7 +42,7 @@ pub fn rewrite(
     cancel: &Cancel,
     home: &Path,
 ) -> Outcome {
-    let fail = |error: Failure| Outcome { answer: Err(error), wrote_files: None };
+    let fail = |error: Failure| Outcome::answer(Err(error));
     if let Err(error) = cli::check_model("Codex", model) {
         return fail(Failure::new(ErrorKind::Setup, error));
     }
@@ -93,6 +93,7 @@ pub fn rewrite(
             .chain(session_folders(&user_home.join("sessions")))
             .collect(),
         stdin: prompt,
+        first_use: None,
     };
     cli::execute(run, &workdir, text, cancel, home)
 }

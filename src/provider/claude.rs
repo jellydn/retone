@@ -25,7 +25,7 @@ pub fn rewrite(
     cancel: &Cancel,
     home: &Path,
 ) -> Outcome {
-    let fail = |error: Failure| Outcome { answer: Err(error), wrote_files: None };
+    let fail = |error: Failure| Outcome::answer(Err(error));
     if let Err(error) = cli::check_model("Claude Code", model) {
         return fail(Failure::new(ErrorKind::Setup, error));
     }
@@ -60,6 +60,7 @@ pub fn rewrite(
         // gate checks all of the config folder and ~/.claude.json.
         data_dirs: vec![config.join("projects")],
         stdin: prompt,
+        first_use: None,
     };
     cli::execute(run, &workdir, text, cancel, home)
 }

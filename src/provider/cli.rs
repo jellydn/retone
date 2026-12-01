@@ -5,6 +5,7 @@
 //! the whole process group, and a cheap guard that compares the CLI's data folders before and
 //! after the run. Retone never deletes the CLI's own files.
 
+use super::consent::Verdict;
 use super::{Cancel, DEADLINE, ErrorKind, Failure, Outcome, answer_cap};
 use crate::styles;
 use std::collections::BTreeMap;
@@ -64,6 +65,20 @@ pub struct Run<'a> {
     pub envs: Vec<(&'static str, OsString)>,
     pub data_dirs: Vec<PathBuf>,
     pub stdin: String,
+    /// How to check a version that is not in `verified` on its first use (ADR 0012); None refuses it.
+    pub first_use: Option<FirstUse<'a>>,
+}
+
+/// The first-use check: one run in a private copy of the CLI's config folder, compared before and after.
+pub struct FirstUse<'a> {
+    /// The saved verdicts of this CLI by version.
+    pub verdicts: &'a BTreeMap<String, Verdict>,
+    /// The CLI's own config folder, and the files copied from it: only what reaching the model needs.
+    pub config: PathBuf,
+    pub inputs: &'static [&'static str],
+    /// The variable that points the CLI at a config folder. `HOME` stays real: a temp `HOME` would
+    /// hide a write to the real folders instead of showing it to the runtime guard.
+    pub env: &'static str,
 }
 
 /// Refuses model IDs that could be read as a flag or hide another argument.
@@ -75,16 +90,28 @@ pub fn check_model(name: &str, model: &str) -> Result<(), String> {
 }
 
 /// Runs the CLI once. `text` is the selection, used only to redact errors.
-pub fn execute(run: Run, workdir: &WorkDir, text: &str, cancel: &Cancel, home: &Path) -> Outcome {
+pub fn execute(mut run: Run, workdir: &WorkDir, text: &str, cancel: &Cancel, home: &Path) -> Outcome {
     // Taken before `--version` too, so a CLI that writes even when asked its version is caught.
     let before = snapshot(&run.data_dirs);
-    let answer = version_then_rewrite(&run, workdir, text, cancel);
+    let mut checked = None;
+    let answer = version_then_rewrite(&mut run, workdir, text, cancel, &mut checked);
     let wrote_files = changed_dir(&before, &snapshot(&run.data_dirs));
+    // A change in the real folders can come from the CLI in another window: no verdict, so the
+    // next rewrite checks again. The runtime guard still reports it.
+    if wrote_files.is_some() && matches!(checked, Some((_, Verdict::Passed))) {
+        checked = None;
+    }
     let answer = answer.map_err(|failure| failure.redacted(text, home.to_str()));
-    Outcome { answer, wrote_files }
+    Outcome { answer, wrote_files, checked }
 }
 
-fn version_then_rewrite(run: &Run, workdir: &WorkDir, text: &str, cancel: &Cancel) -> Result<String, Failure> {
+fn version_then_rewrite(
+    run: &mut Run,
+    workdir: &WorkDir,
+    text: &str,
+    cancel: &Cancel,
+    checked: &mut Option<(String, Verdict)>,
+) -> Result<String, Failure> {
     let setup = |message: String| Failure::new(ErrorKind::Setup, message);
     let version_args = vec![OsString::from("--version")];
     let supported = if run.verified.is_empty() {
@@ -110,9 +137,56 @@ fn version_then_rewrite(run: &Run, workdir: &WorkDir, text: &str, cancel: &Cance
             )));
         }
     };
+    let mut private = None;
     if !run.verified.contains(&version.as_str()) {
-        return Err(not_verified(&version));
+        let Some(first_use) = &run.first_use else { return Err(not_verified(&version)) };
+        match first_use.verdicts.get(&version) {
+            Some(Verdict::Passed) => {}
+            Some(Verdict::Failed(entry)) => {
+                return Err(setup(t!("cli.check_failed", name = run.name, version = version, entry = entry)));
+            }
+            Some(Verdict::Allowed) => {
+                let temp_folder = |_| Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
+                let dir = private_config(workdir, first_use).map_err(temp_folder)?;
+                let before = deep_snapshot(&dir, first_use.inputs).map_err(temp_folder)?;
+                run.envs.push((first_use.env, dir.clone().into_os_string()));
+                private = Some((dir, before));
+            }
+            None => {
+                return Err(Failure::new_version(
+                    version.clone(),
+                    t!("cli.new_version", name = run.name, version = version),
+                ));
+            }
+        }
     }
+    let answer = rewrite(run, workdir, text, cancel);
+    let Some((dir, before)) = private else { return answer };
+    let inputs = run.first_use.as_ref().map_or(&[][..], |first_use| first_use.inputs);
+    // A folder that cannot be read proved nothing: no verdict, so the next rewrite checks again.
+    let Ok(after) = deep_snapshot(&dir, inputs) else {
+        // Readable again, so the work folder and anything the CLI saved in it are deleted.
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).ok();
+        return answer;
+    };
+    let made = after.iter().find(|(path, stamp)| before.get(*path) != Some(stamp)).map(|(path, _)| path);
+    let made = made.or_else(|| before.keys().find(|path| !after.contains_key(*path)));
+    if let Some(path) = made {
+        let entry = path.strip_prefix(&dir).ok().and_then(|p| p.components().next());
+        let entry = entry.map_or_else(|| ".".into(), |c| c.as_os_str().to_string_lossy().into_owned());
+        *checked = Some((version.clone(), Verdict::Failed(entry.clone())));
+        // The answer is dropped: this version keeps history.
+        return Err(setup(t!("cli.check_failed", name = run.name, version = version, entry = entry)));
+    }
+    // A run that did not finish proved nothing; the next rewrite checks again.
+    if answer.is_ok() {
+        *checked = Some((version, Verdict::Passed));
+    }
+    answer
+}
+
+fn rewrite(run: &Run, workdir: &WorkDir, text: &str, cancel: &Cancel) -> Result<String, Failure> {
+    let setup = |message: String| Failure::new(ErrorKind::Setup, message);
     let limit = answer_cap(text) * 4 + 1024;
     match spawn_and_wait(run, workdir, &run.args, &run.stdin, cancel, DEADLINE, limit) {
         Ok(output) => {
@@ -149,6 +223,7 @@ pub fn installed_version(program: &Path) -> Option<String> {
         envs: vec![("HOME", workdir.path().as_os_str().to_owned())],
         data_dirs: vec![],
         stdin: String::new(),
+        first_use: None,
     };
     let args = [OsString::from("--version")];
     let output = spawn_and_wait(&run, &workdir, &args, "", &Cancel::default(), PROBE_DEADLINE, usize::MAX).ok()?;
@@ -285,6 +360,54 @@ fn last_error_line(stderr: &str) -> String {
     let lines: Vec<&str> = clean.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
     let line = lines.iter().rev().find(|line| line.to_ascii_lowercase().contains("error")).or(lines.last());
     line.map_or(t!("provider.no_details").into(), |line| line.trim_start_matches("Error:").trim().to_string())
+}
+
+/// A `0700` config folder inside the work folder with links to the inputs that exist. Links, not
+/// copies: a login token that the CLI refreshes during the check lands in the real file, as in a
+/// normal run, so the old token is not left behind there. Pi also locks the real file, which a
+/// normal run does too.
+fn private_config(workdir: &WorkDir, first_use: &FirstUse) -> std::io::Result<PathBuf> {
+    let dir = workdir.path().join("config");
+    std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+    for input in first_use.inputs {
+        let source = first_use.config.join(input);
+        if source.is_file() {
+            std::os::unix::fs::symlink(&source, dir.join(input))?;
+        }
+    }
+    Ok(dir)
+}
+
+type DeepSnapshot = BTreeMap<PathBuf, (u64, Option<SystemTime>, u64)>;
+
+/// Size, time and a content hash of every entry under `dir`, at every level, as the release gate
+/// records them. The inputs are left out: the CLI updates them in a normal run too. Any entry that
+/// cannot be read is an error, so a folder the CLI hid cannot pass as empty.
+fn deep_snapshot(dir: &Path, inputs: &[&str]) -> std::io::Result<DeepSnapshot> {
+    let mut entries = BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(&folder)? {
+            let entry = entry?;
+            let path = entry.path();
+            if folder == dir && inputs.iter().any(|input| entry.file_name() == *input) {
+                continue;
+            }
+            let meta = std::fs::symlink_metadata(&path)?;
+            if meta.is_dir() {
+                pending.push(path.clone());
+            }
+            let hash = if meta.is_file() {
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                std::hash::Hash::hash(&std::fs::read(&path)?, &mut hasher);
+                std::hash::Hasher::finish(&hasher)
+            } else {
+                0
+            };
+            entries.insert(path, (meta.len(), meta.modified().ok(), hash));
+        }
+    }
+    Ok(entries)
 }
 
 type Snapshot = BTreeMap<PathBuf, Option<(u64, SystemTime)>>;
