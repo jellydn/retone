@@ -14,7 +14,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Versions that passed `scripts/cli-history-check.sh`. Add one only after the check passes.
-pub const VERIFIED: &[&str] = &["2.1.66"];
+pub const VERIFIED: &[&str] = &["2.1.66", "2.1.332"];
 
 /// Goes up when the flags or environment below change, so a saved first-use verdict (ADR 0012)
 /// does not cover a new command line.

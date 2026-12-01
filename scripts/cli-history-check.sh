@@ -23,6 +23,8 @@ usage() {
 cli=$1
 model=$2
 runs=${3:-5}
+# Paths (an extended regex) that count as start-up state, not history: they hold no text.
+ignore=
 
 # The same folders as the plan's release gate. Pi: all of ~/.pi/agent, wider than the app's
 # runtime guard (sessions only), so settings or caches written by a new version also show.
@@ -48,6 +50,14 @@ claude)
 	esac
 	set -- "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "$HOME/.claude.json"
 	source_file=src/provider/claude.rs
+	# Claude Code 2.1.332 rewrites these on every start: a usage row with a random ID
+	# (plugins/store), cleanup timestamps and per-pid plugin locks. None held text (ADR 0012).
+	# Anchored at the config folder, so a folder name above it or deeper inside cannot match.
+	root=$(printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
+	# Anchored at the start of each snapshot record (stat, shasum or folder line), so a path that
+	# has a space in it cannot match from the middle.
+	ignore="^([0-9]+ [0-9]+ |[0-9a-f]{64}  |folder )$root/(plugins/store/[^/]+\\.json|\\.last-cleanup|plugins/\\.last_inuse_sweep|plugins/cache(/[^/]+)+/\\.in_use(/[0-9]+)?)\$"
+
 	;;
 codex)
 	# skills is often a symlink to a shared folder (~/.agents/skills); a root symlink is followed,
@@ -100,6 +110,14 @@ snapshot() {
 			esac
 		fi
 	done
+	if [ -n "$ignore" ]; then
+		# Status 1 means every line was left out; any other failure stops the check.
+		grep -v -E "$ignore" "$out.raw" >"$out.kept" || [ $? -eq 1 ] || {
+			echo "FAIL: cannot filter the snapshot. The check is not complete." >&2
+			exit 1
+		}
+		mv "$out.kept" "$out.raw"
+	fi
 	LC_ALL=C sort "$out.raw" >"$out"
 	LC_ALL=C sort "$out.folders.raw" >"$out.folders"
 }
