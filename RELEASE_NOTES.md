@@ -1,3 +1,15 @@
+## Retone 1.0.2 — 2026-12-01
+
+- **New Pi versions work without a Retone update.** The first rewrite with a Pi version Retone has not verified asks once: press **Check this version**, and Retone runs that rewrite with a private config folder for Pi. If Pi saves nothing, Retone keeps the answer and remembers the version. If Pi saves a file, Retone drops the answer and does not use that version. Settings → Privacy lists the checked versions, with **Check again**.
+- **Pick a model from a list.** Settings → Provider shows the models each CLI offers under the Model field: Pi and OpenCode list theirs, Codex shows its own picker's models, and Claude Code offers `haiku`, `sonnet` and `opus`. Type to filter, then press one.
+- **Installed CLIs show in the provider list (⌘P).** Claude Code, OpenCode or Codex with no saved model now get a row that opens Settings → Provider to choose one. Codex still needs a verified version before Retone runs it.
+
+Not tested yet in this release: pressing **Check this version** in the running app (unit tests and a run with the real Pi 1.7.0 cover the check).
+
+Still ad-hoc signed without automatic updates: grant Accessibility again after updating (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
+Update: `brew update && brew upgrade --cask retone`, or download the DMG below.
+
 ## Retone 1.0.1 — 2026-12-01
 
 - Pi 1.7.0 verified for no-history use, next to Pi 1.5.2, 1.6.0 and 1.6.1. Before, Retone 1.0.0 refused Pi 1.7.0 with "Pi 1.7.0 is not verified for no-history use".
