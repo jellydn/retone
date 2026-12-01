@@ -91,7 +91,7 @@
       "description": "Retone rewrites selected text in any macOS app with a local AI server or an AI CLI, then replaces it in place after a preview. It keeps no text history.",
       "url": "https://jellydn.github.io/retone/",
       "downloadUrl": "https://github.com/jellydn/retone/releases/latest",
-      "softwareVersion": "1.0.3",
+      "softwareVersion": "1.0.4",
       "license": "https://opensource.org/licenses/MIT",
       "author": { "@type": "Person", "name": "Dung Huynh", "url": "https://github.com/jellydn" },
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -125,7 +125,7 @@
         {
           "@type": "Question",
           "name": "What do I need to run Retone?",
-          "acceptedAnswer": { "@type": "Answer", "text": "macOS 14 or later on Apple Silicon and one AI provider: a local OpenAI-compatible server or one of the supported AI CLIs. Version 1.0 is tested on macOS 26.6 and 27.2, in TextEdit and Slack; other apps and macOS versions are not yet verified. It has no automatic updates: use brew upgrade --cask retone or download the new DMG." }
+          "acceptedAnswer": { "@type": "Answer", "text": "macOS 14 or later on Apple Silicon and one AI provider: a local OpenAI-compatible server or one of the supported AI CLIs. Version 1.0 is tested on macOS 26.6 and 27.2, in TextEdit and Slack; other apps and macOS versions are not yet verified. From 1.0.4, DMG and ZIP installs update themselves through Sparkle; Homebrew installs update with brew upgrade --cask retone." }
         }
       ]
     }
@@ -412,7 +412,7 @@ brew install --cask retone</code></pre>
           </div>
           <div class="min-w-0 rounded-2xl border border-line bg-canvas p-6">
             <h3 class="font-semibold">Direct download</h3>
-            <p class="mt-2 text-sm leading-relaxed text-subtle">Get the DMG or ZIP from Releases. Retone does not update itself: download the new DMG to update.</p>
+            <p class="mt-2 text-sm leading-relaxed text-subtle">Get the DMG or ZIP from Releases. From 1.0.4, Retone checks for signed updates and installs them in place. Upgrade from 1.0.3 or earlier once by hand.</p>
             <a href="https://github.com/jellydn/retone/releases/latest" class="mt-5 inline-block rounded-lg bg-brand-blue px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-bluedark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Open Releases</a>
             <p class="mt-4 text-xs leading-relaxed text-subtle">Optional: download SHA256SUMS to the same folder and check the file with <code class="rounded bg-cream px-1">shasum -a 256 -c SHA256SUMS --ignore-missing</code>.</p>
           </div>
@@ -425,7 +425,7 @@ brew install --cask retone</code></pre>
           </div>
         </div>
         <p class="mt-8 rounded-xl border border-line px-5 py-4 text-sm text-subtle">
-          <strong class="text-ink">Known limits:</strong> tested on macOS 26.6 and 27.2 with Apple Silicon, in TextEdit and Slack. Other apps, macOS 14/15, Intel Macs, mixed-scaling displays and non-US keyboards are not verified yet. No automatic updates yet, and Accessibility must be granted again after each update. macOS only for now.
+          <strong class="text-ink">Known limits:</strong> tested on macOS 26.6 and 27.2 with Apple Silicon, in TextEdit and Slack. Other apps, macOS 14/15, Intel Macs, mixed-scaling displays and non-US keyboards are not verified yet. Updates are signed with Retone&#39;s own key, not notarized by Apple, and Accessibility must be granted again after each update. macOS only for now.
         </p>
       </div>
     </section>
@@ -453,7 +453,7 @@ brew install --cask retone</code></pre>
         </details>
         <details class="group py-5">
           <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold marker:content-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue">What do I need to run Retone?<svg class="h-5 w-5 shrink-0 text-brand-link transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-          <p class="mt-3 max-w-2xl text-sm leading-relaxed text-subtle">macOS 14 or later on Apple Silicon and one AI provider: a local OpenAI-compatible server or one of the supported AI CLIs. Version 1.0 is tested on macOS 26.6 and 27.2, in TextEdit and Slack; other apps and macOS versions are not yet verified. It has no automatic updates: use brew upgrade --cask retone or download the new DMG.</p>
+          <p class="mt-3 max-w-2xl text-sm leading-relaxed text-subtle">macOS 14 or later on Apple Silicon and one AI provider: a local OpenAI-compatible server or one of the supported AI CLIs. Version 1.0 is tested on macOS 26.6 and 27.2, in TextEdit and Slack; other apps and macOS versions are not yet verified. From 1.0.4, DMG and ZIP installs update themselves through Sparkle; Homebrew installs update with brew upgrade --cask retone.</p>
         </details>
       </div>
     </section>

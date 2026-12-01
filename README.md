@@ -62,7 +62,7 @@ Run `brew update` first if `brew trust` is unknown. Or download the DMG or ZIP f
 > [!IMPORTANT]
 > Retone is ad-hoc signed, so macOS can say that it "cannot be opened". Click **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/Retone.app`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-**Updates**: Homebrew installs update with `brew upgrade --cask retone` and never update themselves. Retone 1.0.3 and earlier do not update themselves either: download the new DMG. Later DMG and ZIP releases that ship with Sparkle check for updates once a day (or from **Check for Updates…** in the menu-bar item) and replace the app in place. **Settings** shows which way your copy updates.
+**Updates**: Homebrew installs update with `brew upgrade --cask retone` and never update themselves. Retone 1.0.3 and earlier do not update themselves either: download the new DMG once. From 1.0.4, DMG and ZIP installs check for updates once a day (or from **Check for Updates…** in the menu-bar item) and replace the app in place. **Settings** shows which way your copy updates.
 
 Sparkle installs an update only when its EdDSA signature matches Retone's own key, which is built into the app. Apple does not notarize these updates, and the signature proves only that the Retone release key signed the file. Because Retone is ad-hoc signed, grant Accessibility again after each update, also after a Sparkle update.
 
