@@ -23,6 +23,8 @@ usage() {
 cli=$1
 model=$2
 runs=${3:-5}
+# Paths (an extended regex) that count as start-up state, not history: they hold no text.
+ignore=
 
 # The same folders as the plan's release gate. Pi: all of ~/.pi/agent, wider than the app's
 # runtime guard (sessions only), so settings or caches written by a new version also show.
@@ -48,6 +50,10 @@ claude)
 	esac
 	set -- "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" "$HOME/.claude.json"
 	source_file=src/provider/claude.rs
+	# Claude Code 2.1.332 rewrites these on every start: a usage row with a random ID
+	# (plugins/store), cleanup timestamps and per-pid plugin locks. None held text (ADR 0012).
+	ignore='/plugins/store/|/\.last-cleanup$|/plugins/\.last_inuse_sweep$|/plugins/cache/.*/\.in_use(/|$)'
+
 	;;
 codex)
 	# skills is often a symlink to a shared folder (~/.agents/skills); a root symlink is followed,
@@ -100,6 +106,10 @@ snapshot() {
 			esac
 		fi
 	done
+	if [ -n "$ignore" ]; then
+		{ grep -v -E "$ignore" "$out.raw" || true; } >"$out.kept"
+		mv "$out.kept" "$out.raw"
+	fi
 	LC_ALL=C sort "$out.raw" >"$out"
 	LC_ALL=C sort "$out.folders.raw" >"$out.folders"
 }

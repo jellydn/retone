@@ -82,3 +82,8 @@ Evidence (acx-mac, 2026-12-01, a second Mac with other logins):
 ## Amendment (2026-12-01): a run that is stopped saves no verdict
 
 Accepted by the user. A check run that times out or is cancelled saves no verdict, even when it left files in the private folder: a CLI stopped part way can leave a lock or session file (Claude Code 2.1.332 leaves `sessions/<pid>.json`), which proves nothing about a finished run. The consent stays, so the next rewrite runs the check again. Only a run that finished saves a verdict: Passed when it gave an answer and saved nothing unexpected, Failed when it saved something unexpected.
+## Amendment (2026-12-01): Claude Code 2.1.332 verified
+
+Accepted by the user. The release gate for Claude Code leaves out Claude's start-up state, which holds no text: `plugins/store/` (the usage row), `.last-cleanup`, `plugins/.last_inuse_sweep` and `plugins/cache/*/.in_use/<pid>`. A session file, a `projects/` entry or any other file still fails the gate.
+
+Evidence (acx-mac, Claude Code 2.1.332, OmniRoute gateway through `settings.json`): 5 of 5 rewrites answered; the only changed file was `plugins/store/cc-plugin-agents-md_builtin-*.json` (the usage row; no prompt marker). The first-use check passed 2 of 2. So 2.1.332 is in `VERIFIED`.
