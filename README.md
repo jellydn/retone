@@ -78,7 +78,7 @@ For Summarize and TL;DR, Enter copies and ⌘Enter replaces. The [guide](doc/gui
 - Not tested: apps other than TextEdit and Slack, macOS 14 and 15, Intel Macs, mixed-scaling displays and non-US keyboards.
 - Grant Accessibility again after each update (ad hoc signing): remove Retone in **System Settings → Privacy & Security → Accessibility** and add it again.
 - macOS does not let Retone hide its right-click items; Electron apps such as Slack and VS Code do not show them.
-- Codex is not verified for no-history use, so Retone refuses it.
+- Codex is not verified for no-history use. Codex 0.172.0 fails the first-use check (it saves SQLite databases that can hold prompts), so Retone does not use it.
 - macOS only. Windows and Linux support is tracked in [#71](https://github.com/jellydn/retone/issues/71).
 
 ## 📝 Documentation
