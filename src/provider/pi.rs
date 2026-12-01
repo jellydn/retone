@@ -70,6 +70,30 @@ pub fn rewrite(
     cli::execute(run, &workdir, text, cancel, home)
 }
 
+/// The model IDs `pi --list-models` prints, as `provider/model`, for the picker in Settings.
+pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
+    let workdir = WorkDir::new().map_err(|_| t!("provider.temp_folder").to_string())?;
+    let run = Run {
+        name: "Pi",
+        program,
+        verified: &[],
+        args: vec!["--list-models".into()],
+        envs: vec![("PI_OFFLINE", "1".into())],
+        data_dirs: vec![home.join(".pi/agent/sessions")],
+        stdin: String::new(),
+        first_use: None,
+    };
+    Ok(parse_models(&cli::list(&run, &workdir)?))
+}
+
+/// Rows of `provider  model  context …` under a header row.
+fn parse_models(table: &str) -> Vec<String> {
+    let rows = table.lines().map(|line| line.split_whitespace().collect::<Vec<_>>());
+    rows.filter(|cols| cols.len() >= 2 && cols[0] != "provider")
+        .map(|cols| format!("{}/{}", cols[0], cols[1]))
+        .collect()
+}
+
 /// The config folder a normal run reads: `PI_CODING_AGENT_DIR` (from `var`) when it is an absolute
 /// path, else `~/.pi/agent`. The first-use check links its inputs from here.
 fn config_dir(var: Option<String>, home: &Path) -> std::path::PathBuf {

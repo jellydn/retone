@@ -20,6 +20,10 @@ use std::thread::{self, JoinHandle, sleep};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const VERSION_DEADLINE: Duration = Duration::from_secs(5);
+/// A model list can refresh a catalog over the network (Codex).
+const LIST_DEADLINE: Duration = Duration::from_secs(30);
+/// Codex prints its whole catalog, with each model's instructions.
+const LIST_LIMIT: usize = 16 * 1024 * 1024;
 /// For `retone --cli-check` only: a version-manager shim (mise, Vite+) can fetch Node into the
 /// empty temp `HOME` before the CLI starts, which takes longer than [`VERSION_DEADLINE`].
 const PROBE_DEADLINE: Duration = Duration::from_secs(60);
@@ -235,6 +239,23 @@ enum RunError {
     Cancelled,
     TimedOut,
     Exited(String),
+}
+
+/// Runs the CLI's model list command (`run.args`) with the adapter's environment, for the model
+/// picker in Settings. No text is sent, so there is no version gate and no runtime guard: a write
+/// cannot hold user text, and a CLI service running at the same time (`opencode serve`) changes
+/// the data folders on its own.
+pub fn list(run: &Run, workdir: &WorkDir) -> Result<String, String> {
+    let output = spawn_and_wait(run, workdir, &run.args, "", &Cancel::default(), LIST_DEADLINE, LIST_LIMIT);
+    output.map_err(|error| {
+        let error = match error {
+            RunError::Spawn => return t!("cli.not_found", name = run.name),
+            RunError::Exited(stderr) => last_error_line(&stderr),
+            RunError::TimedOut => t!("provider.timeout", seconds = LIST_DEADLINE.as_secs()),
+            RunError::Cancelled => t!("provider.cancelled").into(),
+        };
+        t!("cli.list_failed", name = run.name, error = error)
+    })
 }
 
 /// True when `program` resolves to a file, as a run would find it. Reads the login `PATH`, which

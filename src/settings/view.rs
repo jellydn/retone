@@ -455,6 +455,43 @@ fn cli_row(s: &SettingsUi, k: &Kit, kind: Kind, title: &str) -> El {
     setting(k, &format!("{}-model", kind.key()), &TERMINAL, title, help(k, format!("{how} {checked}")), input)
 }
 
+/// The models the chosen CLI lists, filtered by the typed text; a press fills the Model field.
+fn cli_models_row(s: &SettingsUi, k: &Kit, kind: Kind) -> El {
+    let typed = match kind {
+        Kind::Pi => &s.pi_model,
+        Kind::OpenCode => &s.opencode_model,
+        Kind::ClaudeCode => &s.claude_model,
+        Kind::Codex | Kind::Local => &s.codex_model,
+    };
+    let typed = typed.text.trim().to_lowercase();
+    let title = t!("settings.models.cli_title");
+    let (body, control) = match &s.listed_cli_models {
+        Some((listed, Ok(models))) if *listed == kind => {
+            let matching: Vec<&String> =
+                models.iter().filter(|m| typed.is_empty() || m.to_lowercase().contains(&typed)).collect();
+            let mut list = row().gap(6.0).flex_wrap().max_w(320.0);
+            for model in matching.iter().take(8) {
+                let name = (*model).clone();
+                list = list.child(
+                    Button::new(model.as_str())
+                        .variant(ButtonVariant::GhostMuted)
+                        .on_press(move |s: &mut SettingsUi| s.pick_cli_model(kind, &name))
+                        .build(k),
+                );
+            }
+            let body = if models.is_empty() {
+                t!("settings.models.cli_empty").to_string()
+            } else {
+                t!("settings.models.cli_pick", shown = matching.len().min(8), total = models.len())
+            };
+            (help(k, body), list)
+        }
+        Some((listed, Err(error))) if *listed == kind => (Some((error.clone(), k.c.danger.fg)), el()),
+        _ => (help(k, t!("settings.models.cli_loading")), el()),
+    };
+    setting(k, "cli-models", &LAYERS, title, body, control)
+}
+
 /// The optional program path of the chosen CLI, for a CLI that the login shell cannot find.
 fn program_row(s: &SettingsUi, k: &Kit, kind: Kind) -> El {
     let input = TextInput::new(&s.cli_program)
@@ -484,6 +521,7 @@ fn provider_page(s: &SettingsUi, k: &Kit, layer: &mut Vec<El>) -> El {
         Some(Kind::Local) => rows.extend(local_rows(s, k)),
         Some(kind) => {
             rows.push(cli_row(s, k, kind, t!("settings.provider.model")));
+            rows.push(cli_models_row(s, k, kind));
             rows.push(program_row(s, k, kind));
         }
     }

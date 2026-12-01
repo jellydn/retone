@@ -312,6 +312,37 @@ fn a_cli_that_fails_its_version_check_says_what_it_printed_not_that_it_is_missin
     );
 }
 
+#[test]
+fn pi_model_lists_skip_the_header_and_join_provider_and_model() {
+    let stub = Stub::new(
+        "1.7.0",
+        "printf 'provider  model  context\\nollama  qwen2.5:7b  32K\\nanthropic  claude-haiku-5-5  200K\\n\\n'",
+    );
+    let models = pi::list_models(&stub.program, &stub.home).expect("list");
+    assert_eq!(models, ["ollama/qwen2.5:7b", "anthropic/claude-haiku-5-5"]);
+    assert_eq!(stub.record("argv"), "--list-models\n");
+}
+
+#[test]
+fn codex_model_lists_keep_only_models_its_own_picker_shows() {
+    let json = r#"{"models":[{"slug":"gpt-6-luna","visibility":"list"},{"slug":"codex-auto-review","visibility":"hide"},{"slug":"gpt-6-sol","visibility":"list"}]}"#;
+    let stub = Stub::new("0.171.0", &format!("printf '%s' '{json}'"));
+    let models = codex::list_models(&stub.program, &stub.home).expect("list");
+    assert_eq!(models, ["gpt-6-luna", "gpt-6-sol"]);
+    let env = stub.record("env");
+    let private = env.lines().find_map(|l| l.strip_prefix("CODEX_HOME=")).expect("CODEX_HOME");
+    assert!(!Path::new(private).exists(), "the catalog cache goes with the private home");
+}
+
+#[test]
+fn codex_output_that_is_not_a_catalog_is_an_error_not_an_empty_list() {
+    let stub = Stub::new("0.171.0", "printf '%s' '{\"data\":[]}'");
+    let error = codex::list_models(&stub.program, &stub.home).expect_err("not a catalog");
+    assert!(error.contains("not a model list"), "{error}");
+    let empty = Stub::new("0.171.0", "printf '%s' '{\"models\":[]}'");
+    assert_eq!(codex::list_models(&empty.program, &empty.home), Ok(vec![]), "a real empty catalog stays empty");
+}
+
 fn pi_first_use(stub: &Stub, verdict: Option<Verdict>) -> Outcome {
     let verdicts: BTreeMap<String, Verdict> = verdict.into_iter().map(|v| ("9.9.0".to_string(), v)).collect();
     pi::rewrite(pi::VERIFIED, Some(&verdicts), &stub.program, "m", prompt(), SECRET, &Cancel::default(), &stub.home)
