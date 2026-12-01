@@ -62,7 +62,9 @@ Run `brew update` first if `brew trust` is unknown. Or download the DMG or ZIP f
 > [!IMPORTANT]
 > Retone is ad-hoc signed, so macOS can say that it "cannot be opened". Click **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/Retone.app`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-**Updates**: Retone does not update itself. Run `brew upgrade --cask retone`, or download the new DMG.
+**Updates**: Homebrew installs update with `brew upgrade --cask retone` and never update themselves. Retone 1.0.3 and earlier do not update themselves either: download the new DMG. Later DMG and ZIP releases that ship with Sparkle check for updates once a day (or from **Check for Updates…** in the menu-bar item) and replace the app in place. **Settings** shows which way your copy updates.
+
+Sparkle installs an update only when its EdDSA signature matches Retone's own key, which is built into the app. Apple does not notarize these updates, and the signature proves only that the Retone release key signed the file. Because Retone is ad-hoc signed, grant Accessibility again after each update, also after a Sparkle update.
 
 ## Usage
 
@@ -76,7 +78,7 @@ For Summarize and TL;DR, Enter copies and ⌘Enter replaces. The [guide](doc/gui
 ## Known limits
 
 - Not tested: apps other than TextEdit and Slack, macOS 14 and 15, Intel Macs, mixed-scaling displays and non-US keyboards.
-- Grant Accessibility again after each update (ad hoc signing): remove Retone in **System Settings → Privacy & Security → Accessibility** and add it again.
+- Grant Accessibility again after each update, also after a Sparkle update (ad hoc signing): remove Retone in **System Settings → Privacy & Security → Accessibility** and add it again.
 - macOS does not let Retone hide its right-click items; Electron apps such as Slack and VS Code do not show them.
 - Codex is not verified for no-history use. Codex 0.172.0 fails the first-use check (it saves SQLite databases that can hold prompts), so Retone does not use it.
 - macOS only. Windows and Linux support is tracked in [#71](https://github.com/jellydn/retone/issues/71).

@@ -22,7 +22,7 @@ Only do this for a copy you downloaded from https://github.com/jellydn/retone/re
 
 ## The Accessibility switch is on, but Retone cannot read or replace text
 
-macOS ties the Accessibility grant to the exact signature of the app. An ad-hoc signed app gets a new signature with each build, so after an update the old grant no longer applies, even though the switch shows **on**.
+macOS ties the Accessibility grant to the exact signature of the app. An ad-hoc signed app gets a new signature with each build, so after an update the old grant no longer applies, even though the switch shows **on**. This is also true after an automatic (Sparkle) update.
 
 1. Open **System Settings → Privacy & Security → Accessibility**.
 2. Select **Retone** and click **−** to remove it.
@@ -64,6 +64,13 @@ The items are macOS Services, so they show only in apps that support Services: m
 - `Error: Refusing to load cask jellydn/retone/retone from untrusted tap`: run `brew trust --cask jellydn/retone/retone` (note the full name, `jellydn/retone/retone`), then install again. If you trusted a misspelled name, list your entries with `brew trust --json v1` and remove the wrong one, for example `brew untrust --cask jellydn/retone/reton` or `brew untrust --tap jellydn/reton`. If `brew trust` is unknown, run `brew update` first.
 - `brew install --cask retone` fails with a checksum error right after a release: wait a few minutes and run `brew update`; the cask updates after the release assets upload.
 - Homebrew installs do not update themselves. Use `brew upgrade --cask retone`.
+
+## Automatic updates (Sparkle)
+
+- Only DMG and ZIP installs of a release that ships with Sparkle update themselves; **Settings** shows which way your copy updates. Retone 1.0.3 and earlier have no automatic updates.
+- The feed is https://jellydn.github.io/retone/appcast.xml. Sparkle installs an update only when its EdDSA signature matches the key built into Retone. Apple does not notarize the update.
+- "The update is improperly signed": Sparkle refused a file that does not match Retone's key. Do not install it by hand; download the release from GitHub and check it with `SHA256SUMS`.
+- After an update, grant Accessibility again (see above).
 
 ## Provider errors
 
