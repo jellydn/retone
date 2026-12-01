@@ -214,7 +214,10 @@ fn version_then_rewrite(
     // A run that timed out or was cancelled was stopped part way: what it left proves nothing
     // either way (Claude Code leaves its session lock), so no verdict, and the next rewrite
     // checks again. Only a run that finished saves Passed or Failed.
-    let stopped = cancel.is_cancelled() || matches!(&answer, Err(failure) if failure.kind == ErrorKind::Timeout);
+    // Judged from the run's own result, not the cancel flag: a cancel that comes after the CLI
+    // exited must not hide what a finished run saved.
+    let stopped =
+        matches!(&answer, Err(failure) if failure.kind == ErrorKind::Timeout || *failure == Failure::cancelled());
     if stopped {
         return answer;
     }
