@@ -52,7 +52,9 @@ claude)
 	source_file=src/provider/claude.rs
 	# Claude Code 2.1.332 rewrites these on every start: a usage row with a random ID
 	# (plugins/store), cleanup timestamps and per-pid plugin locks. None held text (ADR 0012).
-	ignore='/plugins/store/|/\.last-cleanup$|/plugins/\.last_inuse_sweep$|/plugins/cache/.*/\.in_use(/|$)'
+	# Anchored at the config folder, so a folder name above it or deeper inside cannot match.
+	root=$(printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
+	ignore="(^| )$root/(plugins/store/[^/]+\\.json|\\.last-cleanup|plugins/\\.last_inuse_sweep|plugins/cache(/[^/]+)+/\\.in_use(/[0-9]+)?)\$"
 
 	;;
 codex)
