@@ -119,13 +119,25 @@ impl Provider {
                 pi::rewrite(pi::VERIFIED, checks, &env.pi_program, model, prompt(), text, cancel, home)
             }
             Provider::OpenCode { model } => {
-                opencode::rewrite(opencode::VERIFIED, &env.opencode_program, model, prompt(), text, cancel, home)
+                let checks = Some(&env.verdicts);
+                opencode::rewrite(
+                    opencode::VERIFIED,
+                    checks,
+                    &env.opencode_program,
+                    model,
+                    prompt(),
+                    text,
+                    cancel,
+                    home,
+                )
             }
             Provider::ClaudeCode { model } => {
-                claude::rewrite(claude::VERIFIED, &env.claude_program, model, prompt(), text, cancel, home)
+                let checks = Some(&env.verdicts);
+                claude::rewrite(claude::VERIFIED, checks, &env.claude_program, model, prompt(), text, cancel, home)
             }
             Provider::Codex { model } => {
-                codex::rewrite(codex::VERIFIED, &env.codex_program, model, prompt(), text, cancel, home)
+                let checks = Some(&env.verdicts);
+                codex::rewrite(codex::VERIFIED, checks, &env.codex_program, model, prompt(), text, cancel, home)
             }
         }
     }
@@ -146,12 +158,15 @@ pub fn list_cli_models(kind: Kind, program: &std::path::Path, home: &std::path::
     Ok(models)
 }
 
-/// The adapter revision for the first-use check of a new CLI version (ADR 0012), for the CLIs
-/// that have it. A verdict from another revision does not count.
+/// The adapter revision for the first-use check of a new CLI version (ADR 0012); every CLI has
+/// one. A verdict from another revision does not count.
 pub fn check_revision(kind: Kind) -> Option<u32> {
     match kind {
         Kind::Pi => Some(pi::CHECK_REVISION),
-        _ => None,
+        Kind::OpenCode => Some(opencode::CHECK_REVISION),
+        Kind::ClaudeCode => Some(claude::CHECK_REVISION),
+        Kind::Codex => Some(codex::CHECK_REVISION),
+        Kind::Local => None,
     }
 }
 

@@ -71,15 +71,29 @@ pub struct Run<'a> {
     pub stdin: String,
     /// How to check a version that is not in `verified` on its first use (ADR 0012); None refuses it.
     pub first_use: Option<FirstUse<'a>>,
+    /// Turns a known failure of this CLI into a message that names the cause.
+    pub explain: Option<Explain>,
 }
+
+/// Gets the CLI version, whether the first-use check ran, and what the failed run printed
+/// (stderr, then stdout). Returns a fixed message for a failure it knows, built only from the
+/// version and from names in that output (a provider, a model ID), never from the text.
+pub type Explain = fn(version: &str, checking: bool, output: &str) -> Option<String>;
 
 /// The first-use check: one run in a private copy of the CLI's config folder, compared before and after.
 pub struct FirstUse<'a> {
     /// The saved verdicts of this CLI by version.
     pub verdicts: &'a BTreeMap<String, Verdict>,
-    /// The CLI's own config folder, and the files copied from it: only what reaching the model needs.
-    pub config: PathBuf,
+    /// The CLI's own config folder, from which the check links `inputs` into a new private folder.
+    /// None when the adapter already points `env` at its own private folder in the work folder
+    /// (Codex, OpenCode), with copies of the inputs: the check then watches that folder.
+    pub config: Option<PathBuf>,
+    /// Paths in the private folder that reaching the model needs, such as the login.
     pub inputs: &'static [&'static str],
+    /// Paths in the private folder that the CLI makes on every start in a new folder: `x` a regular
+    /// file (an install ID), `x/` an empty folder, `x/**` a folder and everything in it. Each was
+    /// checked to hold no text, and all are deleted with the folder. Anything else fails the check.
+    pub expected: &'static [&'static str],
     /// The variable that points the CLI at a config folder. `HOME` stays real: a temp `HOME` would
     /// hide a write to the real folders instead of showing it to the runtime guard.
     pub env: &'static str,
@@ -125,12 +139,24 @@ fn version_then_rewrite(
     };
     let not_verified =
         |found: &str| setup(t!("cli.not_verified", name = run.name, found = found, supported = supported));
+    // A private folder that the adapter owns (Codex, OpenCode) exists before `--version`, so its
+    // baseline is taken first: a file that the probe makes counts against the check too.
+    let mut own_before = match &run.first_use {
+        Some(first_use) if first_use.config.is_none() => {
+            let dir = run.envs.iter().find(|(key, _)| *key == first_use.env).map(|(_, own)| PathBuf::from(own));
+            dir.map(|dir| {
+                let before = deep_snapshot(&dir, first_use);
+                (dir, before)
+            })
+        }
+        _ => None,
+    };
     let version = match spawn_and_wait(run, workdir, &version_args, "", cancel, VERSION_DEADLINE, usize::MAX) {
         Ok(output) => parse_version(&output).ok_or_else(|| not_verified(t!("cli.unknown_version")))?,
         Err(RunError::Cancelled) => return Err(Failure::cancelled()),
         Err(RunError::Spawn) => return Err(setup(t!("cli.not_found", name = run.name))),
         // Found but broken (a missing `node`, a plugin that crashes): say what it printed.
-        Err(RunError::Exited(stderr)) => {
+        Err(RunError::Exited { stderr, .. }) => {
             return Err(setup(t!("cli.version_failed", name = run.name, error = last_error_line(&stderr))));
         }
         Err(RunError::TimedOut) => {
@@ -151,9 +177,20 @@ fn version_then_rewrite(
             }
             Some(Verdict::Allowed) => {
                 let temp_folder = |_| Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
-                let dir = private_config(workdir, first_use).map_err(temp_folder)?;
-                let before = deep_snapshot(&dir, first_use.inputs).map_err(temp_folder)?;
-                run.envs.push((first_use.env, dir.clone().into_os_string()));
+                let (dir, before) = match &first_use.config {
+                    Some(config) => {
+                        let dir = private_config(workdir, config, first_use.inputs).map_err(temp_folder)?;
+                        run.envs.push((first_use.env, dir.clone().into_os_string()));
+                        let before = deep_snapshot(&dir, first_use).map_err(temp_folder)?;
+                        (dir, before)
+                    }
+                    // The adapter always sets it; a missing one would check nothing, so it is refused.
+                    None => {
+                        let missing = || Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
+                        let (dir, before) = own_before.take().ok_or_else(missing)?;
+                        (dir, before.map_err(temp_folder)?)
+                    }
+                };
                 private = Some((dir, before));
             }
             None => {
@@ -164,11 +201,10 @@ fn version_then_rewrite(
             }
         }
     }
-    let answer = rewrite(run, workdir, text, cancel);
-    let Some((dir, before)) = private else { return answer };
-    let inputs = run.first_use.as_ref().map_or(&[][..], |first_use| first_use.inputs);
+    let answer = rewrite(run, workdir, text, cancel, &version, private.is_some());
+    let (Some((dir, before)), Some(first_use)) = (private, &run.first_use) else { return answer };
     // A folder that cannot be read proved nothing: no verdict, so the next rewrite checks again.
-    let Ok(after) = deep_snapshot(&dir, inputs) else {
+    let Ok(after) = deep_snapshot(&dir, first_use) else {
         // Readable again, so the work folder and anything the CLI saved in it are deleted.
         std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).ok();
         return answer;
@@ -189,7 +225,14 @@ fn version_then_rewrite(
     answer
 }
 
-fn rewrite(run: &Run, workdir: &WorkDir, text: &str, cancel: &Cancel) -> Result<String, Failure> {
+fn rewrite(
+    run: &Run,
+    workdir: &WorkDir,
+    text: &str,
+    cancel: &Cancel,
+    version: &str,
+    checking: bool,
+) -> Result<String, Failure> {
     let setup = |message: String| Failure::new(ErrorKind::Setup, message);
     let limit = answer_cap(text) * 4 + 1024;
     match spawn_and_wait(run, workdir, &run.args, &run.stdin, cancel, DEADLINE, limit) {
@@ -207,8 +250,15 @@ fn rewrite(run: &Run, workdir: &WorkDir, text: &str, cancel: &Cancel) -> Result<
         Err(RunError::TimedOut) => {
             Err(Failure::new(ErrorKind::Timeout, t!("provider.timeout", seconds = DEADLINE.as_secs())))
         }
-        Err(RunError::Exited(stderr)) => {
-            Err(Failure::new(ErrorKind::Other, t!("cli.failed", name = run.name, error = last_error_line(&stderr))))
+        Err(RunError::Exited { stderr, stdout }) => {
+            let explained = run.explain.and_then(|explain| explain(version, checking, &format!("{stderr}\n{stdout}")));
+            match explained {
+                Some(message) => Err(setup(message)),
+                None => Err(Failure::new(
+                    ErrorKind::Other,
+                    t!("cli.failed", name = run.name, error = last_error_line(&stderr)),
+                )),
+            }
         }
         Err(RunError::Spawn) => Err(setup(t!("cli.not_found", name = run.name))),
     }
@@ -228,6 +278,7 @@ pub fn installed_version(program: &Path) -> Option<String> {
         data_dirs: vec![],
         stdin: String::new(),
         first_use: None,
+        explain: None,
     };
     let args = [OsString::from("--version")];
     let output = spawn_and_wait(&run, &workdir, &args, "", &Cancel::default(), PROBE_DEADLINE, usize::MAX).ok()?;
@@ -238,7 +289,7 @@ enum RunError {
     Spawn,
     Cancelled,
     TimedOut,
-    Exited(String),
+    Exited { stderr: String, stdout: String },
 }
 
 /// Runs the CLI's model list command (`run.args`) with the adapter's environment, for the model
@@ -250,7 +301,7 @@ pub fn list(run: &Run, workdir: &WorkDir) -> Result<String, String> {
     output.map_err(|error| {
         let error = match error {
             RunError::Spawn => return t!("cli.not_found", name = run.name),
-            RunError::Exited(stderr) => last_error_line(&stderr),
+            RunError::Exited { stderr, .. } => last_error_line(&stderr),
             RunError::TimedOut => t!("provider.timeout", seconds = LIST_DEADLINE.as_secs()),
             RunError::Cancelled => t!("provider.cancelled").into(),
         };
@@ -316,7 +367,7 @@ fn spawn_and_wait(
     let Some(status) = status else { return Err(RunError::Cancelled) };
     let out = stdout.join().unwrap_or_default();
     let err = stderr.join().unwrap_or_default();
-    if status.success() { Ok(out) } else { Err(RunError::Exited(err)) }
+    if status.success() { Ok(out) } else { Err(RunError::Exited { stderr: err, stdout: out }) }
 }
 
 /// Reads a pipe to the end, keeping at most `limit` bytes; the rest is drained so the child
@@ -375,10 +426,13 @@ pub fn strip_ansi(text: &str) -> String {
     out
 }
 
-/// The line that names the problem: the last one with "error", else the last non-empty one.
+/// The line that names the problem: the last one with "error", else the last non-empty one. A line
+/// that is only a path is a pointer to help (Pi ends with its docs), not the problem; a path with
+/// a message after it (`/x/y: No such file`) is kept. A home folder can have spaces in its name.
 fn last_error_line(stderr: &str) -> String {
     let clean = strip_ansi(stderr);
-    let lines: Vec<&str> = clean.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    let is_path = |line: &str| (line.starts_with('/') || line.starts_with("~/")) && !line.contains(": ");
+    let lines: Vec<&str> = clean.lines().map(str::trim).filter(|line| !line.is_empty() && !is_path(line)).collect();
     let line = lines.iter().rev().find(|line| line.to_ascii_lowercase().contains("error")).or(lines.last());
     line.map_or(t!("provider.no_details").into(), |line| line.trim_start_matches("Error:").trim().to_string())
 }
@@ -387,11 +441,11 @@ fn last_error_line(stderr: &str) -> String {
 /// copies: a login token that the CLI refreshes during the check lands in the real file, as in a
 /// normal run, so the old token is not left behind there. Pi also locks the real file, which a
 /// normal run does too.
-fn private_config(workdir: &WorkDir, first_use: &FirstUse) -> std::io::Result<PathBuf> {
+fn private_config(workdir: &WorkDir, config: &Path, inputs: &[&str]) -> std::io::Result<PathBuf> {
     let dir = workdir.path().join("config");
     std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-    for input in first_use.inputs {
-        let source = first_use.config.join(input);
+    for input in inputs {
+        let source = config.join(input);
         if source.is_file() {
             std::os::unix::fs::symlink(&source, dir.join(input))?;
         }
@@ -402,21 +456,40 @@ fn private_config(workdir: &WorkDir, first_use: &FirstUse) -> std::io::Result<Pa
 type DeepSnapshot = BTreeMap<PathBuf, (u64, Option<SystemTime>, u64)>;
 
 /// Size, time and a content hash of every entry under `dir`, at every level, as the release gate
-/// records them. The inputs are left out: the CLI updates them in a normal run too. Any entry that
-/// cannot be read is an error, so a folder the CLI hid cannot pass as empty.
-fn deep_snapshot(dir: &Path, inputs: &[&str]) -> std::io::Result<DeepSnapshot> {
+/// records them. The inputs are left out (the CLI updates them in a normal run too), and so is
+/// the CLI's expected start-up state. Any entry that cannot be read is an error, so a folder the
+/// CLI hid cannot pass as empty.
+fn deep_snapshot(dir: &Path, first_use: &FirstUse) -> std::io::Result<DeepSnapshot> {
     let mut entries = BTreeMap::new();
     let mut pending = vec![dir.to_path_buf()];
     while let Some(folder) = pending.pop() {
         for entry in std::fs::read_dir(&folder)? {
             let entry = entry?;
             let path = entry.path();
-            if folder == dir && inputs.iter().any(|input| entry.file_name() == *input) {
+            let relative = path.strip_prefix(dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let meta = std::fs::symlink_metadata(&path)?;
+            // Typed, so a file cannot pass as an expected folder: `x` is a regular file, `x/` an
+            // empty folder (what it holds is still checked), `x/**` a folder and all in it.
+            let mut skip_all = false;
+            let mut skip = first_use.inputs.contains(&relative.as_str());
+            for item in first_use.expected {
+                if let Some(folder) = item.strip_suffix("/**") {
+                    let inside = relative.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'));
+                    skip_all |= inside || (relative == folder && meta.is_dir());
+                } else if let Some(folder) = item.strip_suffix('/') {
+                    skip |= relative == folder && meta.is_dir();
+                } else {
+                    skip |= relative == *item && meta.is_file();
+                }
+            }
+            if skip_all {
                 continue;
             }
-            let meta = std::fs::symlink_metadata(&path)?;
             if meta.is_dir() {
                 pending.push(path.clone());
+            }
+            if skip {
+                continue;
             }
             let hash = if meta.is_file() {
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -425,7 +498,10 @@ fn deep_snapshot(dir: &Path, inputs: &[&str]) -> std::io::Result<DeepSnapshot> {
             } else {
                 0
             };
-            entries.insert(path, (meta.len(), meta.modified().ok(), hash));
+            // A folder counts by its path only, as in the release gate: its time also changes when
+            // an entry is made and deleted again, or when expected state is made inside it.
+            let stamp = if meta.is_dir() { (0, None, 0) } else { (meta.len(), meta.modified().ok(), hash) };
+            entries.insert(path, stamp);
         }
     }
     Ok(entries)

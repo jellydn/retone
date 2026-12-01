@@ -5,13 +5,23 @@
 //! appends run metadata to `~/.local/share/opencode/log/opencode.log`, and `--log-level none`
 //! does not stop it. With `XDG_DATA_HOME` in Retone's temp folder, 5 of 5 runs changed no files.
 
-use super::cli::{self, Run, WorkDir};
+use super::cli::{self, FirstUse, Run, WorkDir};
+use super::consent::Verdict;
 use super::{Cancel, ErrorKind, Failure, Outcome};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Versions that passed `scripts/cli-history-check.sh`. Add one only after the check passes.
 pub const VERIFIED: &[&str] = &["2.3.0"];
+
+/// Goes up when the flags or environment below change, so a saved first-use verdict (ADR 0012)
+/// does not cover a new command line.
+pub const CHECK_REVISION: u32 = 1;
+
+/// OpenCode 2.4.2 makes its run log (run metadata, no text, as in spike S6) and an empty `repos`
+/// folder in the private data folder.
+const CHECK_EXPECTED: &[&str] = &["data/opencode/log/**", "data/opencode/repos/"];
 
 const CONFIG: &str = r#"{
   "$schema": "https://opencode.ai/config.json",
@@ -36,9 +46,13 @@ pub fn is_free_model(model: &str) -> bool {
 }
 
 /// `verified` is [`VERIFIED`] in the app; only `retone --cli-check` passes the installed version, to test it.
+/// `verdicts` are the saved first-use checks of other versions; None refuses every other version.
+/// The check watches the private config and data folder that every run already uses.
 /// `prompt` goes on stdin; `text` is the selection, for the answer cap and redaction.
+#[allow(clippy::too_many_arguments)]
 pub fn rewrite(
     verified: &[&str],
+    verdicts: Option<&BTreeMap<String, Verdict>>,
     program: &Path,
     model: &str,
     prompt: String,
@@ -63,7 +77,14 @@ pub fn rewrite(
         envs,
         data_dirs: data_dirs(home),
         stdin: prompt,
-        first_use: None,
+        first_use: verdicts.map(|verdicts| FirstUse {
+            verdicts,
+            config: None,
+            inputs: &["opencode.json", "data/opencode/auth.json"],
+            expected: CHECK_EXPECTED,
+            env: "OPENCODE_CONFIG_DIR",
+        }),
+        explain: None,
     };
     cli::execute(run, &workdir, text, cancel, home)
 }
@@ -83,6 +104,7 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
         data_dirs: data_dirs(home),
         stdin: String::new(),
         first_use: None,
+        explain: None,
     };
     let output = cli::list(&run, &workdir)?;
     Ok(output

@@ -62,10 +62,12 @@ pub fn rewrite(
         stdin: prompt,
         first_use: verdicts.map(|verdicts| FirstUse {
             verdicts,
-            config: config_dir(rune_core::env::var("PI_CODING_AGENT_DIR"), home),
+            config: Some(config_dir(rune_core::env::var("PI_CODING_AGENT_DIR"), home)),
             inputs: CHECK_INPUTS,
+            expected: &[],
             env: "PI_CODING_AGENT_DIR",
         }),
+        explain: Some(explain),
     };
     cli::execute(run, &workdir, text, cancel, home)
 }
@@ -82,8 +84,23 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
         data_dirs: vec![home.join(".pi/agent/sessions")],
         stdin: String::new(),
         first_use: None,
+        explain: None,
     };
     Ok(parse_models(&cli::list(&run, &workdir)?))
+}
+
+/// Pi's two model errors. Without a login it prints "No API key found for opencode-go." and then
+/// paths to its docs; a model it does not know gives `Model "x/y" not found.`
+fn explain(version: &str, _checking: bool, output: &str) -> Option<String> {
+    output.lines().map(str::trim).find_map(|line| {
+        if let Some(provider) = line.strip_prefix("No API key found for ") {
+            let provider = provider.trim_end_matches('.').trim_matches('"');
+            return Some(t!("pi.no_login", version = version, provider = provider));
+        }
+        let model = line.trim_start_matches("Error:").trim().strip_prefix("Model \"")?;
+        let (model, rest) = model.split_once('"')?;
+        rest.trim_start().starts_with("not found").then(|| t!("pi.unknown_model", version = version, model = model))
+    })
 }
 
 /// Rows of `provider  model  context …` under a header row.

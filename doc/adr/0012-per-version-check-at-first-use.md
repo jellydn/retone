@@ -53,3 +53,28 @@ A version that is not in `VERIFIED` and has no saved verdict gets a check on its
 
 - 3 of 3 checked rewrites passed, and no file changed in the real `~/.pi/agent`.
 - With a wrapper that removed `--no-session`, the check failed with `sessions`, dropped the answer, and the session stayed in the private copy, which was deleted.
+
+## Amendment (2026-12-01): every CLI, and expected start-up state
+
+Status: proposed with the pull request that adds it.
+
+- **Scope.** The check now covers OpenCode, Claude Code and Codex too (point 8). Codex is no longer refused without a check: it gets one, and the check decides.
+- **Private folder of the adapter.** OpenCode and Codex already run every time with private folders in the work folder (ADR 0004, PR #35). Their check watches those folders (`OPENCODE_CONFIG_DIR`, `CODEX_HOME`) instead of making a new one. Their inputs are the copies in those folders: OpenCode's config and `auth.json`, Codex's `auth.json`.
+- **Expected start-up state.** A CLI that starts in an empty config folder makes some files before it sends anything. Each adapter lists those files; the check leaves them out, and fails on any other file. An entry goes on a list only after a run on a real Mac shows that it holds no text (a search for a marker in the prompt, in every file). Each entry is typed: `x` is a regular file, `x/` an empty folder (a file inside it still fails the check), and `x/**` a folder and everything in it. So a file cannot pass as an expected folder.
+  - Claude Code 2.1.332: `.claude.json` (install and user IDs), `.last-cleanup` (a timestamp; made on acx-mac, not on m1-mac), `backups/**`, `plugins/**` (a usage row with a random ID) and an empty `sessions/`.
+  - Codex 0.172.0: `installation_id`, `tmp/**` and `skills/**` (its bundled skills). Its SQLite databases (`state_5`, `logs_2`, `memories_1`, `goals_1`, `queue_1`) are **not** on the list: their tables can hold prompts. So Codex 0.172.0 fails the check (`goals_1.sqlite`), and Retone does not use it. To allow Codex needs a separate decision, for example a check that reads the tables.
+  - OpenCode 2.4.2: `data/opencode/log/**` (run metadata, as in spike S6) and an empty `data/opencode/repos/`.
+- **Folders count by path.** In the check, a folder counts by its path only, not its time, as in the release gate.
+- **Claude Code login.** In a private `CLAUDE_CONFIG_DIR`, Claude Code looks for its Keychain login under another name, so only a token in `settings.json` works during the check. With a Keychain login the check reports "found no login", keeps no verdict, and the next rewrite checks again.
+
+Evidence (m1-mac, 2026-12-01):
+
+- Claude Code 2.1.332, with a local model through `settings.json`: the first-use check passed in 2 of 2 runs. The release gate (`scripts/cli-history-check.sh claude haiku 5`) **failed**: every run rewrites `plugins/store/cc-plugin-agents-md_builtin-*.json` in the real config folder (the usage row, a new random ID, no text). `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` do not stop it. So 2.1.332 is not in `VERIFIED`. Without `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (now set), it also made `projects/<folder>/memory` on every run.
+- Codex 0.172.0: the first-use check failed (`goals_1.sqlite`) in 2 of 2 runs. The release gate showed no change in `~/.codex`, but it is not complete: there is no Codex login on this Mac (401).
+
+Evidence (acx-mac, 2026-12-01, a second Mac with other logins):
+
+- Claude Code 2.1.332: the first-use check failed on `.last-cleanup` (an ISO timestamp, no text) before this file was on the list. The release gate failed: the gateway in `settings.json` was down, so all 5 runs timed out, and Claude left start-up files in `~/.claude` (`.last-cleanup`, `plugins/.last_inuse_sweep`, the same `plugins/store` usage row, `plugins/cache/*/.in_use/<pid>`, and `sessions/<pid>.json` with its `.key`). None of the 80 changed files held a marker from the prompt. No run reached a model, so this shows start-up state only.
+- Codex 0.172.0 (ChatGPT login): the first-use check failed (`goals_1.sqlite`) in 2 of 2 runs, as expected. The release gate had 5 of 5 answers but failed on `~/.codex/logs_2.sqlite-wal` and `-shm`. Only the user's own Codex app-server daemon had the WAL open, and no prompt marker was in it. So the daemon is the likely cause, not proved; a clean gate needs the daemon stopped.
+- Pi 1.7.0, a model with no login: "Pi 1.7.0 has no login for anthropic. Run pi in Terminal and use /login, or switch model."
+- OpenCode 2.4.3: no verdict, because the free models are at their usage limit.

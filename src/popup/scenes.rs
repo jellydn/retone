@@ -129,6 +129,17 @@ pub const SCENES: &[Scene] = &[
         failed(p, Failure::new_version("1.8.0".into(), message));
         p.provider = Some(Provider::Pi { model: "anthropic/claude-haiku-5-5".into() });
     }),
+    ("error-pi-no-login-example", |p| {
+        let message = "Pi 1.6.0 has no login for opencode-go. Run pi in Terminal and use /login, or switch model.";
+        failed(p, Failure::new(ErrorKind::Setup, message));
+        p.provider = Some(Provider::Pi { model: "opencode-go/hy4-flash-free".into() });
+    }),
+    ("new-version-claude-example", |p| {
+        let message = "Claude Code 2.1.332 is new to Retone. Retone can check it on this rewrite: Claude Code runs \
+                       with a private copy of its settings, and Retone keeps no answer if it saves anything.";
+        failed(p, Failure::new_version("2.1.332".into(), message));
+        p.provider = Some(Provider::ClaudeCode { model: "haiku".into() });
+    }),
     ("error-empty-example", |p| failed(p, Failure::new(ErrorKind::Empty, "The model returned no text."))),
     ("too-long-example", |p| {
         with_provider(p);
