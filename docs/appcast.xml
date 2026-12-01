@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Retone Releases</title>
+    <link>https://github.com/jellydn/retone</link>
+    <language>en</language>
+    <item>
+      <title>Version 1.0.4</title>
+      <link>https://github.com/jellydn/retone/releases/tag/v1.0.4</link>
+      <sparkle:releaseNotesLink>https://github.com/jellydn/retone/releases/tag/v1.0.4</sparkle:releaseNotesLink>
+      <sparkle:version>1.0.4</sparkle:version>
+      <sparkle:shortVersionString>1.0.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Tue, 01 Dec 2026 10:14:05 +0000</pubDate>
+      <enclosure url="https://github.com/jellydn/retone/releases/download/v1.0.4/Retone-1.0.4.dmg" sparkle:edSignature="jcu0NC/yv0DyEYhsaEcYBocFdrew3M9RoPRIUSdCCs2P2GtMOZQizbbBsgHK0G0bc9v17CL83KPssQFb8uQTDw==" length="16945575" type="application/octet-stream" />
+    </item>
+  </channel>
+</rss>
