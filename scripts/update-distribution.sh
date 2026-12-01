@@ -1,10 +1,10 @@
 #!/bin/sh
-# After a release is published: writes Casks/retone.rb for the new DMG, and appcast.xml when the
-# DMG was signed for Sparkle. Run from the repo root with the assets in target/release/assets.
+# After a release is published: writes Casks/retone.rb for the new DMG, and docs/appcast.xml (served
+# by GitHub Pages as the Sparkle feed) when the DMG was signed for Sparkle. Run from the repo root with the assets in target/release/assets.
 #
 #   scripts/update-distribution.sh VERSION [SPARKLE_TOOLS_DIR]
 #
-# SPARKLE_PRIVATE_KEY (environment) signs the appcast item; without it appcast.xml is left as is.
+# SPARKLE_PRIVATE_KEY (environment) signs the appcast item; without it docs/appcast.xml is left as is.
 set -eu
 version=$1
 tools=${2:-}
@@ -72,7 +72,7 @@ end
 EOF
 
 if [ -z "${SPARKLE_PRIVATE_KEY:-}" ] || [ -z "$tools" ]; then
-  echo "No Sparkle key: appcast.xml not changed." >&2
+  echo "No Sparkle key: docs/appcast.xml not changed." >&2
   exit 0
 fi
 
@@ -80,7 +80,7 @@ fi
 attrs=$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$tools/bin/sign_update" --ed-key-file - "$dmg")
 date=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
 # One item: Sparkle only needs the newest release, and a short feed is easy to review.
-cat > appcast.xml <<EOF
+cat > docs/appcast.xml <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
@@ -90,6 +90,7 @@ cat > appcast.xml <<EOF
     <item>
       <title>Version $version</title>
       <link>https://github.com/jellydn/retone/releases/tag/v$version</link>
+      <sparkle:releaseNotesLink>https://github.com/jellydn/retone/releases/tag/v$version</sparkle:releaseNotesLink>
       <sparkle:version>$version</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
@@ -99,4 +100,4 @@ cat > appcast.xml <<EOF
   </channel>
 </rss>
 EOF
-echo "appcast.xml updated for $version" >&2
+echo "docs/appcast.xml updated for $version" >&2

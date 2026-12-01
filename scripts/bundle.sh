@@ -47,7 +47,7 @@ if $release && [ -n "${SPARKLE_PUBLIC_KEY:-}" ]; then
     echo "SPARKLE_PUBLIC_KEY is set, but SPARKLE_FRAMEWORK is not a Sparkle.framework folder" >&2
     exit 1
   fi
-  sparkle_keys="  <key>SUFeedURL</key><string>https://raw.githubusercontent.com/jellydn/retone/main/appcast.xml</string>
+  sparkle_keys="  <key>SUFeedURL</key><string>https://jellydn.github.io/retone/appcast.xml</string>
   <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
   <key>SUEnableAutomaticChecks</key><true/>
   <key>SUScheduledCheckInterval</key><integer>86400</integer>"

@@ -42,24 +42,29 @@ Releases are **ad-hoc signed** unless a stable certificate is available. With ad
 
 ## Sparkle (automatic updates)
 
-Sparkle is optional. Without a key the release has no automatic updates, because Sparkle must never install an update it cannot verify. Homebrew installs never use Sparkle.
+Sparkle is optional. Without the private key the release has no automatic updates, because Sparkle must never install an update it cannot verify. Homebrew installs never use Sparkle.
 
-To turn Sparkle on (once):
+Retone has its own EdDSA key pair. Updates are signed with it, not notarized by Apple.
 
-1. Download Sparkle 2.10.1 and make a key for Retone only:
+- **Public key**: `SPARKLE_PUBLIC_KEY` in [release.yml](.github/workflows/release.yml). The bundle writes it to `Info.plist` as `SUPublicEDKey`, with `SUFeedURL` = `https://jellydn.github.io/retone/appcast.xml`.
+- **Private key**: in the maintainer's login keychain (account `retone`) and in `~/.config/retone/sparkle/retone-sparkle-private.key` (mode `600`) on the Mac that made it. Never commit it. Keep an offline backup, for example in a password manager: if it is lost, installed copies cannot verify new updates.
 
-   ```bash
-   sh scripts/sparkle-tools.sh                         # prints the tools folder
-   target/sparkle-2.10.1/bin/generate_keys --account retone
-   target/sparkle-2.10.1/bin/generate_keys --account retone -x retone-sparkle-private.key
-   ```
+To turn Sparkle on for releases, add the private key as a repository secret (once):
 
-2. Add the **public** key as a repository variable, and the **private** key as a secret:
+```bash
+gh secret set SPARKLE_PRIVATE_KEY < ~/.config/retone/sparkle/retone-sparkle-private.key
+```
 
-   ```bash
-   gh variable set SPARKLE_PUBLIC_KEY --body "<public key from generate_keys>"
-   gh secret set SPARKLE_PRIVATE_KEY < retone-sparkle-private.key
-   rm retone-sparkle-private.key
-   ```
+The next stable release then embeds Sparkle, signs the DMG with `sign_update` (`sparkle:edSignature` and `length`), and commits `docs/appcast.xml` to `main`. GitHub Pages publishes it from `docs/`. A pre-release does not change the feed.
 
-The next release then embeds Sparkle, sets `SUFeedURL` to `appcast.xml` on `main`, and signs the DMG for the appcast. Keep a backup of the private key: if it is lost, installed copies cannot verify new updates.
+To make a new key pair (only when the old one is lost or leaked; installed copies then need one manual update):
+
+`generate_keys` reuses the key already stored for an account, so use a new account name (here `retone-2`):
+
+```bash
+tools=$(sh scripts/sparkle-tools.sh)
+"$tools/bin/generate_keys" --account retone-2      # prints the new public key
+"$tools/bin/generate_keys" --account retone-2 -x ~/.config/retone/sparkle/retone-sparkle-private-2.key
+```
+
+`generate_keys -x` does not overwrite a file, so the new key gets a new file name. Check that the public key differs from the one in `release.yml`, then set the new public key there and the new secret from `retone-sparkle-private-2.key`. After a leak, delete the old keychain item (Keychain Access, account `retone`).
