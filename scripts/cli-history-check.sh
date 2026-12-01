@@ -54,7 +54,9 @@ claude)
 	# (plugins/store), cleanup timestamps and per-pid plugin locks. None held text (ADR 0012).
 	# Anchored at the config folder, so a folder name above it or deeper inside cannot match.
 	root=$(printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
-	ignore="(^| )$root/(plugins/store/[^/]+\\.json|\\.last-cleanup|plugins/\\.last_inuse_sweep|plugins/cache(/[^/]+)+/\\.in_use(/[0-9]+)?)\$"
+	# Anchored at the start of each snapshot record (stat, shasum or folder line), so a path that
+	# has a space in it cannot match from the middle.
+	ignore="^([0-9]+ [0-9]+ |[0-9a-f]{64}  |folder )$root/(plugins/store/[^/]+\\.json|\\.last-cleanup|plugins/\\.last_inuse_sweep|plugins/cache(/[^/]+)+/\\.in_use(/[0-9]+)?)\$"
 
 	;;
 codex)
