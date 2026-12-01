@@ -8,7 +8,7 @@
 use super::cli::{self, Run, WorkDir};
 use super::{Cancel, ErrorKind, Failure, Outcome};
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Versions that passed `scripts/cli-history-check.sh`. Add one only after the check passes.
 pub const VERIFIED: &[&str] = &["2.3.0"];
@@ -51,10 +51,37 @@ pub fn rewrite(
         return fail(Failure::new(ErrorKind::Setup, error));
     }
     let Ok(workdir) = WorkDir::new() else { return fail(Failure::new(ErrorKind::Other, t!("provider.temp_folder"))) };
+    let Some(envs) = private_env(&workdir, home) else {
+        return fail(Failure::new(ErrorKind::Other, t!("opencode.config_failed")));
+    };
+    let args: Vec<OsString> = ["run", "--standalone", "--model", model].iter().map(OsString::from).collect();
+    let run = Run { name: "OpenCode", program, verified, args, envs, data_dirs: data_dirs(home), stdin: prompt };
+    cli::execute(run, &workdir, text, cancel, home)
+}
+
+/// The model IDs `opencode models` prints with Retone's private config, so the picker in Settings
+/// lists only models a rewrite can reach.
+pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
+    let workdir = WorkDir::new().map_err(|_| t!("provider.temp_folder").to_string())?;
+    let envs = private_env(&workdir, home).ok_or_else(|| t!("opencode.config_failed").to_string())?;
+    let args = vec!["models".into()];
+    let run =
+        Run { name: "OpenCode", program, verified: &[], args, envs, data_dirs: data_dirs(home), stdin: String::new() };
+    let output = cli::list(&run, &workdir)?;
+    Ok(output
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains('/') && !line.contains(' '))
+        .map(String::from)
+        .collect())
+}
+
+/// Retone's config and an in-memory database, with the data folder in `workdir`.
+fn private_env(workdir: &WorkDir, home: &Path) -> Option<Vec<(&'static str, OsString)>> {
     let config = workdir.path().join("opencode.json");
     let data = workdir.path().join("data");
     if std::fs::write(&config, CONFIG).is_err() || std::fs::create_dir_all(data.join("opencode")).is_err() {
-        return fail(Failure::new(ErrorKind::Other, t!("opencode.config_failed")));
+        return None;
     }
     // Moving the data folder also hides OpenCode's login file; a copy in the temp folder keeps
     // connected providers working and is deleted with the folder.
@@ -62,8 +89,7 @@ pub fn rewrite(
     if auth.is_file() {
         std::fs::copy(&auth, data.join("opencode/auth.json")).ok();
     }
-    let args: Vec<OsString> = ["run", "--standalone", "--model", model].iter().map(OsString::from).collect();
-    let envs = vec![
+    Some(vec![
         ("OPENCODE_DB", ":memory:".into()),
         ("XDG_DATA_HOME", data.into_os_string()),
         ("OPENCODE_CONFIG", config.into_os_string()),
@@ -73,11 +99,12 @@ pub fn rewrite(
         ("OPENCODE_DISABLE_FILEWATCHER", "1".into()),
         ("OPENCODE_DISABLE_CLAUDE_CODE", "1".into()),
         ("OPENCODE_DISABLE_AUTOUPDATE", "1".into()),
-    ];
-    let data_dirs = [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"]
+    ])
+}
+
+fn data_dirs(home: &Path) -> Vec<PathBuf> {
+    [".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".config/opencode"]
         .iter()
         .map(|dir| home.join(dir))
-        .collect();
-    let run = Run { name: "OpenCode", program, verified, args, envs, data_dirs, stdin: prompt };
-    cli::execute(run, &workdir, text, cancel, home)
+        .collect()
 }

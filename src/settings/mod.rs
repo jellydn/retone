@@ -102,6 +102,9 @@ pub struct SettingsUi {
     pub provider_status: Option<Result<String, String>>,
     pub models: Latest<Result<Vec<String>, String>>,
     pub listed_models: Option<Result<Vec<String>, String>>,
+    /// The models the chosen CLI provider lists, for picking instead of typing an ID.
+    pub cli_models: Latest<(Kind, Result<Vec<String>, String>)>,
+    pub listed_cli_models: Option<(Kind, Result<Vec<String>, String>)>,
     pub disabled: Vec<(Kind, String)>,
     pub privacy_status: Option<String>,
     shared: Arc<Shared>,
@@ -152,6 +155,8 @@ impl SettingsUi {
             provider_status: None,
             models: Latest::default(),
             listed_models: None,
+            cli_models: Latest::default(),
+            listed_cli_models: None,
             disabled: Vec::new(),
             privacy_status: None,
             config,
@@ -201,13 +206,55 @@ impl SettingsUi {
     }
 
     pub fn set_waker(&mut self, waker: rune::Waker) {
-        self.models.set_waker(waker);
+        self.models.set_waker(waker.clone());
+        self.cli_models.set_waker(waker);
+        // Needs the waker: a list asked for before it would never wake the window.
+        self.list_cli_models();
     }
 
     pub fn poll(&mut self) -> bool {
-        let Some(models) = self.models.take() else { return false };
-        self.listed_models = Some(models);
-        true
+        let mut changed = false;
+        if let Some(models) = self.models.take() {
+            self.listed_models = Some(models);
+            changed = true;
+        }
+        if let Some(listed) = self.cli_models.take() {
+            self.listed_cli_models = Some(listed);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Asks the chosen CLI provider for its models, on a worker: finding the CLI reads the login
+    /// shell's PATH, and a list can take seconds.
+    pub fn list_cli_models(&mut self) {
+        let Some(kind) = self.provider_choice.filter(|kind| *kind != Kind::Local) else { return };
+        if self.listed_cli_models.as_ref().is_some_and(|(listed, _)| *listed == kind) {
+            return;
+        }
+        let program = match self.config.cli_program(kind) {
+            Ok(Some(path)) => path,
+            _ => kind.key().into(),
+        };
+        let Some(home) = rune_core::env::var("HOME").map(std::path::PathBuf::from) else { return };
+        self.listed_cli_models = None;
+        self.cli_models.request((kind, program, home), |(kind, program, home)| {
+            (kind, crate::provider::list_cli_models(kind, &program, &home))
+        });
+    }
+
+    pub fn pick_cli_model(&mut self, kind: Kind, model: &str) {
+        *self.model_edit(kind) = TextEdit::new(model);
+    }
+
+    fn model_edit(&mut self, kind: Kind) -> &mut TextEdit {
+        match kind {
+            Kind::Local => &mut self.local_model,
+            Kind::Pi => &mut self.pi_model,
+            Kind::OpenCode => &mut self.opencode_model,
+            Kind::ClaudeCode => &mut self.claude_model,
+            Kind::Codex => &mut self.codex_model,
+        }
     }
 
     /// At launch: registers the saved hotkeys. A failure leaves the chord shown with its error.
@@ -322,6 +369,7 @@ impl SettingsUi {
         self.provider_choice = choice;
         self.cli_program = program_edit(&self.config, choice);
         self.provider_status = None;
+        self.list_cli_models();
     }
 
     /// Validates the Provider page and saves it only when valid.
@@ -520,6 +568,24 @@ pub const SCENES: &[Scene] = &[
         s.opencode_model = TextEdit::new("opencode/beam-free");
         s.provider_status = Some(Ok("Saved: OpenCode · opencode/beam-free".into()));
         s.advanced_open = true;
+    }),
+    ("provider-pi-models", |s| {
+        s.page = Page::Provider;
+        s.provider_choice = Some(Kind::Pi);
+        s.pi_model = TextEdit::new("haiku");
+        let models = [
+            "anthropic/claude-haiku-5-5",
+            "anthropic/claude-sonnet-5-5",
+            "ollama/qwen2.5:7b",
+            "openrouter/claude-haiku-5",
+        ];
+        s.listed_cli_models = Some((Kind::Pi, Ok(models.iter().map(|m| m.to_string()).collect())));
+    }),
+    ("provider-codex-models", |s| {
+        s.page = Page::Provider;
+        s.provider_choice = Some(Kind::Codex);
+        let models = ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"];
+        s.listed_cli_models = Some((Kind::Codex, Ok(models.iter().map(|m| m.to_string()).collect())));
     }),
     ("provider-claude", |s| {
         s.page = Page::Provider;

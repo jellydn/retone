@@ -47,19 +47,10 @@ pub fn rewrite(
         return fail(Failure::new(ErrorKind::Setup, error));
     }
     let Ok(workdir) = WorkDir::new() else { return fail(Failure::new(ErrorKind::Other, t!("provider.temp_folder"))) };
-    // The user's Codex home: the same rule as the release gate's ${CODEX_HOME:-$HOME/.codex}.
-    let user_home = rune_core::env::var("CODEX_HOME")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".codex"));
-    let private = workdir.path().join("codex");
-    if std::fs::create_dir(&private).is_err() {
+    let user_home = user_home(home);
+    let Some(envs) = private_env(&workdir, &user_home) else {
         return fail(Failure::new(ErrorKind::Other, t!("provider.temp_folder")));
-    }
-    let auth = user_home.join("auth.json");
-    if auth.is_file() {
-        std::fs::copy(&auth, private.join("auth.json")).ok();
-    }
+    };
     let mut args: Vec<OsString> = [
         "exec",
         "--ephemeral",
@@ -79,22 +70,63 @@ pub fn rewrite(
     }
     // `-` reads the prompt from stdin; it must come last.
     args.extend(["--model".into(), model.into(), "-".into()]);
+    let run = Run { name: "Codex", program, verified, args, envs, data_dirs: data_dirs(&user_home), stdin: prompt };
+    cli::execute(run, &workdir, text, cancel, home)
+}
+
+/// The model slugs that Codex lists in its own picker (`codex debug models`, visibility "list"),
+/// read with the private Codex home, so the catalog cache it refreshes is deleted afterwards.
+pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
+    let workdir = WorkDir::new().map_err(|_| t!("provider.temp_folder").to_string())?;
+    let user_home = user_home(home);
+    let envs = private_env(&workdir, &user_home).ok_or_else(|| t!("provider.temp_folder").to_string())?;
+    let args = vec!["debug".into(), "models".into()];
     let run = Run {
         name: "Codex",
         program,
-        verified,
+        verified: &[],
         args,
-        // CODEX_SQLITE_HOME would move the databases out again, so it points there too.
-        envs: vec![("CODEX_HOME", private.clone().into_os_string()), ("CODEX_SQLITE_HOME", private.into_os_string())],
-        // Nothing should change in the user's Codex home now; the guard watches its top level and
-        // every sessions/YYYY/MM/DD folder. The release gate checks all of it, and is the proof.
-        data_dirs: [user_home.clone(), user_home.join("sessions"), user_home.join("memories")]
-            .into_iter()
-            .chain(session_folders(&user_home.join("sessions")))
-            .collect(),
-        stdin: prompt,
+        envs,
+        data_dirs: data_dirs(&user_home),
+        stdin: String::new(),
     };
-    cli::execute(run, &workdir, text, cancel, home)
+    let output = cli::list(&run, &workdir)?;
+    Ok(parse_models(&output))
+}
+
+fn parse_models(json: &str) -> Vec<String> {
+    let catalog: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let models = catalog["models"].as_array().into_iter().flatten();
+    models.filter(|m| m["visibility"] == "list").filter_map(|m| m["slug"].as_str().map(String::from)).collect()
+}
+
+/// The user's Codex home: the same rule as the release gate's ${CODEX_HOME:-$HOME/.codex}.
+fn user_home(home: &Path) -> PathBuf {
+    rune_core::env::var("CODEX_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"))
+}
+
+/// A private Codex home in `workdir` with only a copy of the login. CODEX_SQLITE_HOME would move
+/// the databases out again, so it points there too.
+fn private_env(workdir: &WorkDir, user_home: &Path) -> Option<Vec<(&'static str, OsString)>> {
+    let private = workdir.path().join("codex");
+    std::fs::create_dir(&private).ok()?;
+    let auth = user_home.join("auth.json");
+    if auth.is_file() {
+        std::fs::copy(&auth, private.join("auth.json")).ok();
+    }
+    Some(vec![("CODEX_HOME", private.clone().into_os_string()), ("CODEX_SQLITE_HOME", private.into_os_string())])
+}
+
+/// Nothing should change in the user's Codex home; the guard watches its top level and every
+/// sessions/YYYY/MM/DD folder. The release gate checks all of it, and is the proof.
+fn data_dirs(user_home: &Path) -> Vec<PathBuf> {
+    [user_home.to_path_buf(), user_home.join("sessions"), user_home.join("memories")]
+        .into_iter()
+        .chain(session_folders(&user_home.join("sessions")))
+        .collect()
 }
 
 /// Every `YYYY`, `YYYY/MM` and `YYYY/MM/DD` folder under `sessions`. The guard reads one level below

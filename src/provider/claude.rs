@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 /// Versions that passed `scripts/cli-history-check.sh`. Add one only after the check passes.
 pub const VERIFIED: &[&str] = &["2.1.66"];
 
+/// Claude Code has no model list command; these are the aliases its `--help` names, which always
+/// point at the latest model of each family.
+pub const MODELS: &[&str] = &["haiku", "sonnet", "opus"];
+
 /// `verified` is [`VERIFIED`] in the app; only `retone --cli-check` passes the installed version, to test it.
 /// `prompt` goes on stdin; `text` is the selection, for the answer cap and redaction.
 pub fn rewrite(

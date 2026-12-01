@@ -126,6 +126,21 @@ impl Provider {
     }
 }
 
+/// The models a CLI provider offers, for the picker in Settings. Blocking: call it from a worker.
+pub fn list_cli_models(kind: Kind, program: &std::path::Path, home: &std::path::Path) -> Result<Vec<String>, String> {
+    let mut models = match kind {
+        Kind::Pi => pi::list_models(program, home)?,
+        Kind::OpenCode => opencode::list_models(program, home)?,
+        Kind::ClaudeCode => claude::MODELS.iter().map(|m| m.to_string()).collect(),
+        Kind::Codex => codex::list_models(program, home)?,
+        Kind::Local => Vec::new(),
+    };
+    // Only IDs Retone would accept as a model argument.
+    models.retain(|model| cli::check_model(kind.name(), model).is_ok());
+    models.dedup();
+    Ok(models)
+}
+
 /// Where the CLIs and their data folders are; tests point these at stubs and a fake home.
 #[derive(Debug, Clone)]
 pub struct Env {
