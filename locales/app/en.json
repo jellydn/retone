@@ -22,6 +22,7 @@
   "claude.relative_config_dir": "CLAUDE_CONFIG_DIR must be an absolute path, so Retone did not run Claude Code.",
   "cli.failed": "{{name}} failed: {{error}}",
   "cli.list_failed": "{{name}} could not list its models: {{error}} Type the exact model ID.",
+  "cli.list_unreadable": "its output is not a model list.",
   "cli.no_text": "{{name}} returned no text.",
   "cli.none_verified": "No {{name}} version is verified yet.",
   "cli.not_found": "Cannot run {{name}}. Is it installed? If Terminal finds it, enter its full path in Settings → Provider → Program.",

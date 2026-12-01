@@ -91,13 +91,16 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
         stdin: String::new(),
     };
     let output = cli::list(&run, &workdir)?;
-    Ok(parse_models(&output))
+    parse_models(&output).ok_or_else(|| t!("cli.list_failed", name = "Codex", error = t!("cli.list_unreadable")))
 }
 
-fn parse_models(json: &str) -> Vec<String> {
-    let catalog: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
-    let models = catalog["models"].as_array().into_iter().flatten();
-    models.filter(|m| m["visibility"] == "list").filter_map(|m| m["slug"].as_str().map(String::from)).collect()
+/// None when the output is not a catalog (another schema, or cut off at the output limit), so
+/// Settings says the list failed, not that Codex has no models.
+fn parse_models(json: &str) -> Option<Vec<String>> {
+    let catalog: serde_json::Value = serde_json::from_str(json).ok()?;
+    let models = catalog.get("models")?.as_array()?;
+    let listed = models.iter().filter(|m| m["visibility"] == "list");
+    Some(listed.filter_map(|m| m["slug"].as_str().map(String::from)).collect())
 }
 
 /// The user's Codex home: the same rule as the release gate's ${CODEX_HOME:-$HOME/.codex}.

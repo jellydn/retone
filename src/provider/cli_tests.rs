@@ -328,3 +328,12 @@ fn codex_model_lists_keep_only_models_its_own_picker_shows() {
     let private = env.lines().find_map(|l| l.strip_prefix("CODEX_HOME=")).expect("CODEX_HOME");
     assert!(!Path::new(private).exists(), "the catalog cache goes with the private home");
 }
+
+#[test]
+fn codex_output_that_is_not_a_catalog_is_an_error_not_an_empty_list() {
+    let stub = Stub::new("0.171.0", "printf '%s' '{\"data\":[]}'");
+    let error = codex::list_models(&stub.program, &stub.home).expect_err("not a catalog");
+    assert!(error.contains("not a model list"), "{error}");
+    let empty = Stub::new("0.171.0", "printf '%s' '{\"models\":[]}'");
+    assert_eq!(codex::list_models(&empty.program, &empty.home), Ok(vec![]), "a real empty catalog stays empty");
+}

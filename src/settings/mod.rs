@@ -105,6 +105,8 @@ pub struct SettingsUi {
     /// The models the chosen CLI provider lists, for picking instead of typing an ID.
     pub cli_models: Latest<(Kind, Result<Vec<String>, String>)>,
     pub listed_cli_models: Option<(Kind, Result<Vec<String>, String>)>,
+    /// The provider and program the last list request was for, so a changed Program lists again.
+    cli_models_for: Option<(Kind, std::path::PathBuf)>,
     pub disabled: Vec<(Kind, String)>,
     pub privacy_status: Option<String>,
     shared: Arc<Shared>,
@@ -157,6 +159,7 @@ impl SettingsUi {
             listed_models: None,
             cli_models: Latest::default(),
             listed_cli_models: None,
+            cli_models_for: None,
             disabled: Vec::new(),
             privacy_status: None,
             config,
@@ -226,17 +229,21 @@ impl SettingsUi {
     }
 
     /// Asks the chosen CLI provider for its models, on a worker: finding the CLI reads the login
-    /// shell's PATH, and a list can take seconds.
+    /// shell's PATH, and a list can take seconds. A list is reused only for the same provider and
+    /// saved program, and only when it worked: a failed list is asked again on the next call.
     pub fn list_cli_models(&mut self) {
         let Some(kind) = self.provider_choice.filter(|kind| *kind != Kind::Local) else { return };
-        if self.listed_cli_models.as_ref().is_some_and(|(listed, _)| *listed == kind) {
-            return;
-        }
         let program = match self.config.cli_program(kind) {
             Ok(Some(path)) => path,
             _ => kind.key().into(),
         };
+        let key = Some((kind, program.clone()));
+        let failed = self.listed_cli_models.as_ref().is_some_and(|(_, result)| result.is_err());
+        if self.cli_models_for == key && !failed {
+            return;
+        }
         let Some(home) = rune_core::env::var("HOME").map(std::path::PathBuf::from) else { return };
+        self.cli_models_for = key;
         self.listed_cli_models = None;
         self.cli_models.request((kind, program, home), |(kind, program, home)| {
             (kind, crate::provider::list_cli_models(kind, &program, &home))
@@ -409,6 +416,8 @@ impl SettingsUi {
         if checked.is_ok() {
             self.config = next;
             self.save();
+            // A new Program path, or a retry after a failed list.
+            self.list_cli_models();
         }
         self.provider_status = Some(checked);
     }
@@ -419,6 +428,7 @@ impl SettingsUi {
         self.config = self.shared.config();
         self.provider_choice = self.config.provider;
         self.cli_program = program_edit(&self.config, self.provider_choice);
+        self.list_cli_models();
         let (field, model) = match kind {
             Kind::Local => (&mut self.local_model, &self.config.local_model),
             Kind::Pi => (&mut self.pi_model, &self.config.pi_model),
