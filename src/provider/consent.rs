@@ -7,6 +7,27 @@ use std::collections::BTreeMap;
 
 const CONSENT: &str = "consent";
 const DISABLED: &str = "adapter_disabled";
+const VERDICTS: &str = "cli_verdicts";
+
+/// The first-use check of a CLI version that is not in the adapter's `VERIFIED` list (ADR 0012).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    /// The user agreed to the check; the next rewrite runs it.
+    Allowed,
+    Passed,
+    /// The top-level entry the CLI made in its private config folder, such as `sessions`.
+    Failed(String),
+}
+
+/// Saved per version, with the adapter revision that ran it: new flags need a new check.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    verdict: Verdict,
+    adapter: u32,
+}
+
+type AllVerdicts = BTreeMap<String, BTreeMap<String, Saved>>;
 
 /// A server outside this Mac gets its own key with its host, so moving the same model to
 /// another machine asks again. Loopback keeps the plain key it always had.
@@ -74,6 +95,26 @@ pub fn enable(prefs: &mut Prefs, kind: Kind) -> Result<(), String> {
     let mut map: BTreeMap<String, String> = prefs.get(DISABLED).unwrap_or_default();
     map.remove(kind.key());
     prefs.set(DISABLED, &map).map_err(|e| e.to_string())
+}
+
+/// The verdicts for `kind` by version, only those from adapter revision `adapter`.
+pub fn verdicts(prefs: &Prefs, kind: Kind, adapter: u32) -> BTreeMap<String, Verdict> {
+    let all: AllVerdicts = prefs.get(VERDICTS).unwrap_or_default();
+    let saved = all.get(kind.key()).into_iter().flatten();
+    saved.filter(|(_, saved)| saved.adapter == adapter).map(|(v, saved)| (v.clone(), saved.verdict.clone())).collect()
+}
+
+pub fn set_verdict(prefs: &mut Prefs, kind: Kind, version: &str, adapter: u32, verdict: Verdict) -> Result<(), String> {
+    let mut all: AllVerdicts = prefs.get(VERDICTS).unwrap_or_default();
+    all.entry(kind.key().into()).or_default().insert(version.into(), Saved { verdict, adapter });
+    prefs.set(VERDICTS, &all).map_err(|e| e.to_string())
+}
+
+/// Settings → Check again: every version of `kind` asks for the check again.
+pub fn clear_verdicts(prefs: &mut Prefs, kind: Kind) -> Result<(), String> {
+    let mut all: AllVerdicts = prefs.get(VERDICTS).unwrap_or_default();
+    all.remove(kind.key());
+    prefs.set(VERDICTS, &all).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

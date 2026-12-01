@@ -42,7 +42,7 @@ pub fn rewrite(
     cancel: &Cancel,
     home: &Path,
 ) -> Outcome {
-    let fail = |error: Failure| Outcome { answer: Err(error), wrote_files: None };
+    let fail = |error: Failure| Outcome::answer(Err(error));
     if let Err(error) = cli::check_model("Codex", model) {
         return fail(Failure::new(ErrorKind::Setup, error));
     }
@@ -70,7 +70,16 @@ pub fn rewrite(
     }
     // `-` reads the prompt from stdin; it must come last.
     args.extend(["--model".into(), model.into(), "-".into()]);
-    let run = Run { name: "Codex", program, verified, args, envs, data_dirs: data_dirs(&user_home), stdin: prompt };
+    let run = Run {
+        name: "Codex",
+        program,
+        verified,
+        args,
+        envs,
+        data_dirs: data_dirs(&user_home),
+        stdin: prompt,
+        first_use: None,
+    };
     cli::execute(run, &workdir, text, cancel, home)
 }
 
@@ -89,6 +98,7 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
         envs,
         data_dirs: data_dirs(&user_home),
         stdin: String::new(),
+        first_use: None,
     };
     let output = cli::list(&run, &workdir)?;
     parse_models(&output).ok_or_else(|| t!("cli.list_failed", name = "Codex", error = t!("cli.list_unreadable")))

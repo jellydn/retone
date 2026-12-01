@@ -190,6 +190,7 @@ fn a_server_error_that_echoes_the_text_is_redacted() {
         opencode_program: "opencode".into(),
         claude_program: "claude".into(),
         codex_program: "codex".into(),
+        verdicts: Default::default(),
         local_api_key: None,
     };
     let provider = crate::provider::Provider::Local { endpoint, model: "m".into() };

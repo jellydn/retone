@@ -123,6 +123,12 @@ pub const SCENES: &[Scene] = &[
         failed(p, Failure::new(ErrorKind::Setup, message));
         p.provider = Some(Provider::Pi { model: "anthropic/claude-haiku-5-5".into() });
     }),
+    ("new-version-example", |p| {
+        let message = "Pi 1.8.0 is new to Retone. Retone can check it on this rewrite: Pi runs with a private copy \
+                       of its settings, and Retone keeps no answer if it saves anything.";
+        failed(p, Failure::new_version("1.8.0".into(), message));
+        p.provider = Some(Provider::Pi { model: "anthropic/claude-haiku-5-5".into() });
+    }),
     ("error-empty-example", |p| failed(p, Failure::new(ErrorKind::Empty, "The model returned no text."))),
     ("too-long-example", |p| {
         with_provider(p);

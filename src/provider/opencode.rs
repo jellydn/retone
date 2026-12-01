@@ -46,7 +46,7 @@ pub fn rewrite(
     cancel: &Cancel,
     home: &Path,
 ) -> Outcome {
-    let fail = |error: Failure| Outcome { answer: Err(error), wrote_files: None };
+    let fail = |error: Failure| Outcome::answer(Err(error));
     if let Err(error) = cli::check_model("OpenCode", model) {
         return fail(Failure::new(ErrorKind::Setup, error));
     }
@@ -55,7 +55,16 @@ pub fn rewrite(
         return fail(Failure::new(ErrorKind::Other, t!("opencode.config_failed")));
     };
     let args: Vec<OsString> = ["run", "--standalone", "--model", model].iter().map(OsString::from).collect();
-    let run = Run { name: "OpenCode", program, verified, args, envs, data_dirs: data_dirs(home), stdin: prompt };
+    let run = Run {
+        name: "OpenCode",
+        program,
+        verified,
+        args,
+        envs,
+        data_dirs: data_dirs(home),
+        stdin: prompt,
+        first_use: None,
+    };
     cli::execute(run, &workdir, text, cancel, home)
 }
 
@@ -65,8 +74,16 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
     let workdir = WorkDir::new().map_err(|_| t!("provider.temp_folder").to_string())?;
     let envs = private_env(&workdir, home).ok_or_else(|| t!("opencode.config_failed").to_string())?;
     let args = vec!["models".into()];
-    let run =
-        Run { name: "OpenCode", program, verified: &[], args, envs, data_dirs: data_dirs(home), stdin: String::new() };
+    let run = Run {
+        name: "OpenCode",
+        program,
+        verified: &[],
+        args,
+        envs,
+        data_dirs: data_dirs(home),
+        stdin: String::new(),
+        first_use: None,
+    };
     let output = cli::list(&run, &workdir)?;
     Ok(output
         .lines()

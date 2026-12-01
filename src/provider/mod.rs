@@ -16,6 +16,8 @@ pub mod opencode;
 pub mod pi;
 
 use crate::styles::{self, Style};
+use consent::Verdict;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -112,7 +114,10 @@ impl Provider {
                 local::rewrite(endpoint, model, env.local_api_key.as_ref(), style, text, retry, cancel, on_partial)
                     .map_err(|failure| failure.redacted(text, home.to_str())),
             ),
-            Provider::Pi { model } => pi::rewrite(pi::VERIFIED, &env.pi_program, model, prompt(), text, cancel, home),
+            Provider::Pi { model } => {
+                let checks = Some(&env.verdicts);
+                pi::rewrite(pi::VERIFIED, checks, &env.pi_program, model, prompt(), text, cancel, home)
+            }
             Provider::OpenCode { model } => {
                 opencode::rewrite(opencode::VERIFIED, &env.opencode_program, model, prompt(), text, cancel, home)
             }
@@ -141,6 +146,15 @@ pub fn list_cli_models(kind: Kind, program: &std::path::Path, home: &std::path::
     Ok(models)
 }
 
+/// The adapter revision for the first-use check of a new CLI version (ADR 0012), for the CLIs
+/// that have it. A verdict from another revision does not count.
+pub fn check_revision(kind: Kind) -> Option<u32> {
+    match kind {
+        Kind::Pi => Some(pi::CHECK_REVISION),
+        _ => None,
+    }
+}
+
 /// Where the CLIs and their data folders are; tests point these at stubs and a fake home.
 #[derive(Debug, Clone)]
 pub struct Env {
@@ -151,6 +165,8 @@ pub struct Env {
     pub codex_program: PathBuf,
     /// The Local AI API key, read from the Keychain just before the request.
     pub local_api_key: Option<local::ApiKey>,
+    /// The saved first-use check verdicts of the requested CLI, by version (ADR 0012).
+    pub verdicts: BTreeMap<String, Verdict>,
 }
 
 impl Env {
@@ -175,6 +191,7 @@ impl Env {
             claude_program: "claude".into(),
             codex_program: "codex".into(),
             local_api_key: None,
+            verdicts: BTreeMap::new(),
         })
     }
 }
@@ -198,6 +215,8 @@ pub enum ErrorKind {
     Unreachable,
     /// Fixed in Settings: an address, an API key, a model ID, or a CLI that is missing or not verified.
     Setup,
+    /// A CLI version Retone has not seen: the user can let Retone check it on this rewrite.
+    NewVersion,
     Other,
 }
 
@@ -208,15 +227,21 @@ pub struct Failure {
     /// The answer a too-long failure dropped, kept in memory only so the user can still copy it.
     /// A streamed answer stops at the cap, so it can be cut off.
     pub dropped: Option<String>,
+    /// The CLI version a `NewVersion` failure asks to check.
+    pub version: Option<String>,
 }
 
 impl Failure {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into(), dropped: None }
+        Self { kind, message: message.into(), dropped: None, version: None }
+    }
+
+    pub fn new_version(version: String, message: impl Into<String>) -> Self {
+        Self { kind: ErrorKind::NewVersion, message: message.into(), dropped: None, version: Some(version) }
     }
 
     pub fn too_long(answer: String) -> Self {
-        Self { kind: ErrorKind::TooLong, message: t!("provider.too_long").into(), dropped: Some(answer) }
+        Self { kind: ErrorKind::TooLong, message: t!("provider.too_long").into(), dropped: Some(answer), version: None }
     }
 
     pub fn cancelled() -> Self {
@@ -241,11 +266,13 @@ pub struct Outcome {
     /// Set when a CLI changed files in its data folders during the run: the adapter must be
     /// turned off. The folder is named for the user; Retone never deletes the CLI's files.
     pub wrote_files: Option<PathBuf>,
+    /// The result of a first-use check that ran (ADR 0012): the version and its verdict.
+    pub checked: Option<(String, Verdict)>,
 }
 
 impl Outcome {
-    fn answer(answer: Result<String, Failure>) -> Self {
-        Self { answer, wrote_files: None }
+    pub fn answer(answer: Result<String, Failure>) -> Self {
+        Self { answer, wrote_files: None, checked: None }
     }
 }
 

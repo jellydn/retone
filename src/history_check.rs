@@ -56,12 +56,12 @@ fn run(args: &[String]) -> Result<bool, String> {
     let mut passed = true;
     for i in 1..=runs {
         let rewrite = match kind {
-            Kind::Pi => pi::rewrite,
+            Kind::Pi => pi_without_first_use,
             Kind::OpenCode => opencode::rewrite,
             Kind::ClaudeCode => claude::rewrite,
             _ => codex::rewrite,
         };
-        let Outcome { answer, wrote_files } = rewrite(
+        let Outcome { answer, wrote_files, .. } = rewrite(
             &verified,
             program,
             model,
@@ -82,4 +82,18 @@ fn run(args: &[String]) -> Result<bool, String> {
     }
     println!("version={version}");
     Ok(passed)
+}
+
+/// Pi with the release gate's signature: the installed version counts as verified, so no
+/// first-use check runs.
+fn pi_without_first_use(
+    verified: &[&str],
+    program: &std::path::Path,
+    model: &str,
+    prompt: String,
+    text: &str,
+    cancel: &Cancel,
+    home: &std::path::Path,
+) -> Outcome {
+    pi::rewrite(verified, None, program, model, prompt, text, cancel, home)
 }
