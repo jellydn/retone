@@ -59,10 +59,12 @@ The next stable release then embeds Sparkle, signs the DMG with `sign_update` (`
 
 To make a new key pair (only when the old one is lost or leaked; installed copies then need one manual update):
 
+`generate_keys` reuses the key already stored for an account, so use a new account name (here `retone-2`):
+
 ```bash
 tools=$(sh scripts/sparkle-tools.sh)
-"$tools/bin/generate_keys" --account retone        # prints the public key
-"$tools/bin/generate_keys" --account retone -x ~/.config/retone/sparkle/retone-sparkle-private.key
+"$tools/bin/generate_keys" --account retone-2      # prints the new public key
+"$tools/bin/generate_keys" --account retone-2 -x ~/.config/retone/sparkle/retone-sparkle-private.key
 ```
 
-Then set the new public key in `release.yml` and the new secret.
+Check that the public key differs from the one in `release.yml`, then set the new public key there and the new secret. After a leak, delete the old keychain item (Keychain Access, account `retone`).
