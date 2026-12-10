@@ -72,6 +72,24 @@ Use a 3B model or larger. Smaller models often gave almost the same text for eve
 
 LM Studio: search for the Hugging Face name, download the Q4_K_M file, then choose the model with **List**.
 
+### Recommended local models by memory
+
+A Mac with more memory can run a larger model. We tested five models from [Llama.app's list](https://llama.app/models) on an Apple M1 Max with 32 GB (December 2026). Each model rewrote three sample texts (a chat message, an email and meeting notes) with Retone's Clear, Fix and Professional prompts, three times, through Llama.app's server. Times are medians per rewrite. Memory is the peak of the server process that holds the model.
+
+| Pick for      | Model (Llama.app ID)                                               | First token | Speed    | Time per rewrite | Memory  | Quality                                                                                                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------ | ----------- | -------- | ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **16 GB Mac** | Gemma 4 E4B (`ggml-org/gemma-4-E4B-it-GGUF:Q4_0`)                  | 0.12 s      | 62 tok/s | 1.0 s            | 5.6 GB  | Good. Fix leaves correct text alone; Clear and Professional keep every number and the paragraph form. Clear dropped an "I think" and made "something came up" urgent.                                                                         |
+|               | Gemma 4 12B (`ggml-org/gemma-4-12B-it-GGUF:Q4_0`)                  | 0.41 s      | 36 tok/s | 1.9 s            | 10.4 GB | Good, and the most exact Fix. Professional made the notes a list and cut the greeting. Slower than E4B for no clear gain.                                                                                                                     |
+|               | Ministral 3 8B (`ggml-org/Ministral-3-8B-Instruct-2512-GGUF:Q8_0`) | 0.21 s      | 36 tok/s | 1.8 s            | 9.8 GB  | Weak. Made the notes a bold Markdown list, dropped a name, and added sentences the writer did not write.                                                                                                                                      |
+| **32 GB Mac** | Gemma 4 26B-A4B (`ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0`)          | 0.22 s      | 72 tok/s | 0.9 s            | 15.7 GB | Best Fix (keeps "2" and "10am" as written), fastest rewrite. Clear and Professional made the notes a list.                                                                                                                                    |
+|               | LFM 2.5 24B-A2B (`ggml-org/LFM2.5-24B-A2B-GGUF:Q4_K_M`)            | 6 to 18 s   | 90 tok/s | 6 to 18 s        | 13.5 GB | Thinks first, because it ignores `reasoning_effort: "none"`. With thinking off (`thinking_budget_tokens: 0`, which Retone does not send): 0.4 s to the first token, but Clear changed little and Professional added "Kind regards, [Sender]". |
+
+- **16 GB Mac: Gemma 4 E4B.** It has the fastest first token, uses the least memory, and wrote as well as Gemma 4 12B.
+- **32 GB Mac: Gemma 4 26B-A4B.** It has the fastest rewrite and the most exact Fix. If you rewrite paragraphs that must stay paragraphs, Gemma 4 E4B is also a good choice here.
+- Do not use LFM 2.5 24B-A2B with Retone: it thinks before every answer.
+
+Every answer of the four models that answered quickly passed Retone's checks for Clear, Fix and Professional (`retone --eval-styles --style ID`), with no invented details. The first rewrite after you change the style can take up to 1 s longer, because the server reads the new prompt. The first rewrite with a model also waits while Llama.app loads it: 5 s for Gemma 4 E4B, 11 s for Gemma 4 26B-A4B. Llama.app offers these Gemma models also as Q8_0; that file needs about twice the memory, so Gemma 4 26B-A4B Q8_0 does not fit 32 GB.
+
 ## Local AI on your LAN or Tailscale
 
 By default, Retone sends text only to a server on this Mac (`127.0.0.1`, `localhost`, `::1`). To use a server on another machine, turn on **Settings → Provider → Allow LAN and Tailscale servers**, then enter its address, for example `http://192.168.1.20:11434/v1`, `http://100.101.1.2:11434/v1` or `https://box.tailnet.ts.net/v1`.
