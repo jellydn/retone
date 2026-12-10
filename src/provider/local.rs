@@ -254,6 +254,9 @@ pub fn rewrite(
         // A model that thinks first took 5 to 50 s a rewrite, and Retone shows only the answer.
         // llama-server and Ollama turn thinking off for "none"; other servers ignore it.
         "reasoning_effort": "none",
+        // LFM 2.5 24B-A2B ignores "none" and thought for 6 to 18 s; llama-server stops it with a
+        // zero budget. Other servers ignore the field.
+        "thinking_budget_tokens": 0,
         "messages": messages(&prompt),
     });
     if retry.is_some() {

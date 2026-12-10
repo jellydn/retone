@@ -141,6 +141,8 @@ fn a_rewrite_posts_the_exact_model_and_the_delimited_text() {
     assert_eq!(roles, ["system", "user", "assistant", "user"], "the style example comes before the text");
     assert_eq!(body["messages"][3]["content"], "<text>\nthe meeting are moved\n</text>");
     assert_eq!((body["temperature"].as_f64(), body.get("seed")), (Some(0.2), None), "a first try stays close");
+    // Both switches: some models (LFM 2.5) ignore "none" and only stop thinking at a zero budget.
+    assert_eq!((&body["reasoning_effort"], &body["thinking_budget_tokens"]), (&json!("none"), &json!(0)));
 }
 
 #[test]
