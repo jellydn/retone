@@ -1,0 +1,122 @@
+{
+  "date": "2026-12-11",
+  "top": [],
+  "models": [
+    {
+      "cells": 150,
+      "dropped_rate": 0.008333333333333333,
+      "errors": 0,
+      "first_token_s": 0.547780875,
+      "invented_rate": 0.02666666666666667,
+      "model": "ggml-org/gpt-oss-20b-GGUF:MXFP4",
+      "pass_rate": 0.9066666666666666,
+      "runs": 3,
+      "styles": {
+        "bullets": {
+          "length_ratio": 0.9606741573033708,
+          "pass_rate": 0.9333333333333333
+        },
+        "clear": {
+          "length_ratio": 0.9242424242424242,
+          "pass_rate": 1.0
+        },
+        "concise": {
+          "length_ratio": 0.7415730337078652,
+          "pass_rate": 0.4666666666666667
+        },
+        "expand": {
+          "length_ratio": 1.5981012658227849,
+          "pass_rate": 1.0
+        },
+        "fix": {
+          "length_ratio": 1.0112359550561798,
+          "pass_rate": 1.0
+        },
+        "professional": {
+          "length_ratio": 1.0980810234541578,
+          "pass_rate": 1.0
+        },
+        "simplify": {
+          "length_ratio": 0.797752808988764,
+          "pass_rate": 0.8666666666666667
+        },
+        "summarize": {
+          "length_ratio": 0.37640449438202245,
+          "pass_rate": 1.0
+        },
+        "technical": {
+          "length_ratio": 1.0748362956033677,
+          "pass_rate": 0.8
+        },
+        "tldr": {
+          "length_ratio": 0.31556503198294245,
+          "pass_rate": 1.0
+        }
+      },
+      "tone_spread_failures": 5,
+      "total_p90_s": 5.463840834,
+      "total_s": 1.929738416,
+      "endpoint": "http://127.0.0.1:9931/v1",
+      "ram_gb": 11.383270263671875,
+      "file_gb": 12.109566624
+    },
+    {
+      "cells": 150,
+      "dropped_rate": 0.0,
+      "errors": 13,
+      "first_token_s": 0.39396725,
+      "invented_rate": 0.021897810218978103,
+      "model": "LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M",
+      "pass_rate": 0.7466666666666667,
+      "runs": 3,
+      "styles": {
+        "bullets": {
+          "length_ratio": 0.9382022471910112,
+          "pass_rate": 0.9333333333333333
+        },
+        "clear": {
+          "length_ratio": 1.069223573433115,
+          "pass_rate": 0.9333333333333333
+        },
+        "concise": {
+          "length_ratio": 0.6919191919191919,
+          "pass_rate": 0.5333333333333333
+        },
+        "expand": {
+          "length_ratio": 1.7913938260056128,
+          "pass_rate": 0.4666666666666667
+        },
+        "fix": {
+          "length_ratio": 1.0,
+          "pass_rate": 1.0
+        },
+        "professional": {
+          "length_ratio": 1.1627689429373247,
+          "pass_rate": 1.0
+        },
+        "simplify": {
+          "length_ratio": 0.7575757575757576,
+          "pass_rate": 0.7333333333333333
+        },
+        "summarize": {
+          "length_ratio": 0.48484848484848486,
+          "pass_rate": 0.6
+        },
+        "technical": {
+          "length_ratio": 1.0860617399438728,
+          "pass_rate": 0.4666666666666667
+        },
+        "tldr": {
+          "length_ratio": 0.417910447761194,
+          "pass_rate": 0.8
+        }
+      },
+      "tone_spread_failures": 1,
+      "total_p90_s": 2.479315792,
+      "total_s": 0.856970792,
+      "endpoint": "http://127.0.0.1:9931/v1",
+      "ram_gb": 2.0429840087890625,
+      "file_gb": 1.67445504
+    }
+  ]
+}
