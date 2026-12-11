@@ -1,3 +1,12 @@
+## Retone 1.0.6 — 2026-12-11
+
+- **Use a CLI version that failed Retone's check, if you choose to.** When a CLI version saves files during Retone's check (for example Codex 0.172.0 saves SQLite databases that can hold prompts), the popup now names those files and offers **Use anyway**. Only a click accepts it; ↩ opens the model picker. Retone saves the choice for that version only, so a new version is checked again. That CLI can then keep the files it saves, which can include your text. Retone itself still saves no text. Undo it in Settings → Privacy → **Check again**.
+- **Clearer failed-check message.** It now says that the saved files can hold the text you rewrite.
+
+Not tested yet in this release: **Use anyway** with a real Codex login (unit tests cover the flow).
+
+Still ad-hoc signed: grant Accessibility again after each update (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
 ## Retone 1.0.5 — 2026-12-11
 
 - **Faster Local AI with models that think anyway.** Local requests now also send `thinking_budget_tokens: 0`, next to `reasoning_effort: "none"`. llama-server and Llama.app use it to stop models that ignored the old switch. gpt-oss-20b now takes 1.9 s per rewrite (was 6.4 s) and LFM 2.5 24B-A2B about 1.2 s (was 6 to 18 s). Other servers ignore the field.
