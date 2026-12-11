@@ -7,6 +7,7 @@
 #   sh scripts/cli-history-check.sh opencode opencode/<model>-free [runs]
 #   sh scripts/cli-history-check.sh claude claude-haiku-5-5 [runs]
 #   sh scripts/cli-history-check.sh codex <model> [runs]
+#   CLI_PROGRAM=~/.bun/bin/opencode sh scripts/cli-history-check.sh opencode <model>   # one install
 #
 # It records the path, size, modification time and SHA-256 of every file under the CLI's data folders,
 # runs the rewrites through Retone's own adapter code (`retone --cli-check`), records again, and
@@ -124,7 +125,7 @@ snapshot() {
 
 snapshot "$work/before" "$@"
 # A pipe hides the exit code in POSIX sh, so the code is printed as a line and read back.
-{ "$retone" --cli-check --provider "$cli" --model "$model" --runs "$runs" 2>&1 && echo "exit=0" || echo "exit=$?"; } |
+{ "$retone" --cli-check --provider "$cli" --model "$model" --runs "$runs" ${CLI_PROGRAM:+--program "$CLI_PROGRAM"} 2>&1 && echo "exit=0" || echo "exit=$?"; } |
 	tee "$work/run"
 snapshot "$work/after" "$@"
 

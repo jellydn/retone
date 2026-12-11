@@ -6,7 +6,7 @@
 //! runtime guard looks only one level deep.
 //!
 //! ```text
-//! retone --cli-check --provider pi --model ollama/qwen2.5:3b [--runs 5]
+//! retone --cli-check --provider pi --model ollama/qwen2.5:3b [--runs 5] [--program PATH]
 //! ```
 
 #![forbid(unsafe_code)]
@@ -48,6 +48,9 @@ fn run(args: &[String]) -> Result<bool, String> {
         "codex" => (Kind::Codex, &env.codex_program),
         other => return Err(format!("unknown provider {other} (use pi, opencode, claude or codex)")),
     };
+    // `--program PATH` tests one install when the login shell finds another first.
+    let program = flag(args, "--program").map_or_else(|| program.clone(), std::path::PathBuf::from);
+    let program = &program;
     let name = kind.name();
     let version = cli::installed_version(program).ok_or_else(|| format!("cannot read the {name} version"))?;
     let verified = [version.as_str()];
