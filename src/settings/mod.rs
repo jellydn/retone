@@ -537,6 +537,9 @@ impl SettingsUi {
                         consent::Verdict::Failed(entry) => {
                             Some(t!("settings.privacy.check_failed", version = version, entry = entry))
                         }
+                        consent::Verdict::Accepted(entry) => {
+                            Some(t!("settings.privacy.check_accepted", version = version, entry = entry))
+                        }
                         consent::Verdict::Allowed => None,
                     })
                     .collect::<Vec<_>>();
@@ -666,7 +669,7 @@ pub const SCENES: &[Scene] = &[
         s.checked = vec![
             (Kind::Pi, "1.8.0: passed. 1.9.0: saved files (sessions), not used.".into()),
             (Kind::ClaudeCode, "2.1.332: passed.".into()),
-            (Kind::Codex, "0.172.0: saved files (goals_1.sqlite), not used.".into()),
+            (Kind::Codex, "0.172.0: saved files (goals_1.sqlite), used anyway.".into()),
         ];
     }),
     ("privacy-adapter-disabled", |s| {

@@ -18,6 +18,9 @@ pub enum Verdict {
     Passed,
     /// The top-level entry the CLI made in its private config folder, such as `sessions`.
     Failed(String),
+    /// Failed, then the user read that this version saves files that can hold the text and chose
+    /// to use it anyway (ADR 0013). Keeps the entry the check found, for Settings.
+    Accepted(String),
 }
 
 /// Saved per version, with the adapter revision that ran it: new flags need a new check.

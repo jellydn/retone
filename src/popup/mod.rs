@@ -391,6 +391,27 @@ impl Popup {
         self.step(Event::Retry, tx);
     }
 
+    /// The user read that the version the last failure named saves files that can hold the text,
+    /// and uses it anyway (ADR 0013): saved for that version, then the same rewrite runs again.
+    pub fn accept_history(&mut self, tx: &mut Tx) {
+        let State::Previewing { phase: crate::flow::Phase::Failed(failure), .. } = &self.flow.state else { return };
+        let (Some(version), Some(provider)) = (failure.version.clone(), self.provider.as_ref()) else { return };
+        let Some(revision) = provider::check_revision(provider.kind()) else { return };
+        if let Some(links) = self.links.as_ref() {
+            let mut prefs = links.shared.prefs();
+            let Some(consent::Verdict::Failed(entry)) =
+                consent::verdicts(&prefs, provider.kind(), revision).remove(&version)
+            else {
+                return;
+            };
+            let verdict = consent::Verdict::Accepted(entry);
+            consent::set_verdict(&mut prefs, provider.kind(), &version, revision, verdict).ok();
+            drop(prefs);
+            links.settings.update(|settings, _| settings.refresh_disabled());
+        }
+        self.step(Event::Retry, tx);
+    }
+
     /// Settings at the Provider page with `kind` chosen, where the user enters its model and saves.
     fn open_provider_settings(&mut self, kind: Kind, tx: &mut Tx) {
         if let Some(links) = self.links.as_ref() {
@@ -563,6 +584,11 @@ pub fn on_key(p: &mut Popup, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 }
                 provider::ErrorKind::NewVersion => {
                     p.allow_check(tx);
+                    return true;
+                }
+                // Keeping history needs a click on Use anyway, never a key press.
+                provider::ErrorKind::CheckFailed => {
+                    p.toggle_picker();
                     return true;
                 }
                 _ => Event::Retry,

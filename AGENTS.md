@@ -45,7 +45,7 @@ src/
 
 ## Rules (do not break)
 
-- **No history**: never write selected or rewritten text to disk, logs, prefs or crash output.
+- **No history**: never write selected or rewritten text to disk, logs, prefs or crash output. A CLI version that failed its check runs only after the user presses **Use anyway** for that version (ADR 0013); its own files are then the user's choice.
 - **Nothing changes on failure or cancel**: replace only after the target check passes; restore the clipboard unless another app changed it.
 - **Input limit**: 2,000 characters.
 - **No default hotkey**.

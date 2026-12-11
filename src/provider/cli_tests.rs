@@ -394,7 +394,7 @@ fn a_new_version_that_saves_a_session_fails_the_check_and_its_answer_is_dropped(
     let out = pi_first_use(&stub, Some(Verdict::Allowed));
     assert_eq!(out.checked, Some(("9.9.0".into(), Verdict::Failed("sessions".into()))));
     let failure = out.answer.expect_err("dropped");
-    assert_eq!(failure.kind, ErrorKind::Setup);
+    assert_eq!((failure.kind, failure.version.as_deref()), (ErrorKind::CheckFailed, Some("9.9.0")));
     assert!(
         failure.message.starts_with("Pi 9.9.0 saved files during Retone's check (sessions)"),
         "{}",
@@ -405,8 +405,23 @@ fn a_new_version_that_saves_a_session_fails_the_check_and_its_answer_is_dropped(
 
     let again = Stub::new("9.9.0", "echo never");
     let out = pi_first_use(&again, Some(Verdict::Failed("sessions".into())));
-    assert_eq!(out.answer.map_err(|f| f.kind), Err(ErrorKind::Setup), "a failed version stays refused");
+    assert_eq!(out.answer.map_err(|f| f.kind), Err(ErrorKind::CheckFailed), "a failed version stays refused");
     assert_eq!(again.record("stdin"), "");
+}
+
+#[test]
+fn an_accepted_version_runs_on_the_real_config_and_its_writes_do_not_turn_it_off() {
+    let body = "echo s > \"$(dirname \"$0\")/home/.pi/agent/sessions/new.jsonl\"; echo 'Tuesday.'";
+    let stub = Stub::new("9.9.0", body);
+    let out = pi_first_use(&stub, Some(Verdict::Accepted("sessions".into())));
+    assert_eq!(out, Outcome { answer: Ok("Tuesday.".into()), wrote_files: None, checked: None });
+    assert!(!stub.record("env").contains("PI_CODING_AGENT_DIR="), "no check: the real config folder");
+    assert!(stub.home.join(".pi/agent/sessions/new.jsonl").exists(), "the user accepted that it keeps this");
+
+    // The same write from a version that was never accepted still turns the adapter off.
+    let verified = Stub::new("1.5.2", body);
+    let out = pi_first_use(&verified, None);
+    assert_eq!(out.wrote_files, Some(verified.home.join(".pi/agent/sessions")));
 }
 
 #[test]

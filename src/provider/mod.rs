@@ -232,6 +232,8 @@ pub enum ErrorKind {
     Setup,
     /// A CLI version Retone has not seen: the user can let Retone check it on this rewrite.
     NewVersion,
+    /// A CLI version that saved files during its check: the user can accept that and use it.
+    CheckFailed,
     Other,
 }
 
@@ -242,7 +244,7 @@ pub struct Failure {
     /// The answer a too-long failure dropped, kept in memory only so the user can still copy it.
     /// A streamed answer stops at the cap, so it can be cut off.
     pub dropped: Option<String>,
-    /// The CLI version a `NewVersion` failure asks to check.
+    /// The CLI version a `NewVersion` failure asks to check, or a `CheckFailed` one to accept.
     pub version: Option<String>,
 }
 
@@ -253,6 +255,10 @@ impl Failure {
 
     pub fn new_version(version: String, message: impl Into<String>) -> Self {
         Self { kind: ErrorKind::NewVersion, message: message.into(), dropped: None, version: Some(version) }
+    }
+
+    pub fn check_failed(version: String, message: impl Into<String>) -> Self {
+        Self { kind: ErrorKind::CheckFailed, message: message.into(), dropped: None, version: Some(version) }
     }
 
     pub fn too_long(answer: String) -> Self {

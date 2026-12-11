@@ -129,6 +129,12 @@ pub const SCENES: &[Scene] = &[
         failed(p, Failure::new_version("1.8.0".into(), message));
         p.provider = Some(Provider::Pi { model: "anthropic/claude-haiku-5-5".into() });
     }),
+    ("check-failed-example", |p| {
+        let message = "Codex 0.172.0 saved files during Retone's check (goals_1.sqlite). Those files can hold the \
+                       text you rewrite, so Retone does not use this version. Nothing was deleted.";
+        failed(p, Failure::check_failed("0.172.0".into(), message));
+        p.provider = Some(Provider::Codex { model: "gpt-6-luna".into() });
+    }),
     ("error-pi-no-login-example", |p| {
         let message = "Pi 1.6.0 has no login for opencode-go. Run pi in Terminal and use /login, or switch model.";
         failed(p, Failure::new(ErrorKind::Setup, message));

@@ -112,8 +112,10 @@ pub fn execute(mut run: Run, workdir: &WorkDir, text: &str, cancel: &Cancel, hom
     // Taken before `--version` too, so a CLI that writes even when asked its version is caught.
     let before = snapshot(&run.data_dirs);
     let mut checked = None;
-    let answer = version_then_rewrite(&mut run, workdir, text, cancel, &mut checked);
-    let wrote_files = changed_dir(&before, &snapshot(&run.data_dirs));
+    let mut accepted = false;
+    let answer = version_then_rewrite(&mut run, workdir, text, cancel, &mut checked, &mut accepted);
+    // The user accepted that this version saves files (ADR 0013), so a write does not turn it off.
+    let wrote_files = changed_dir(&before, &snapshot(&run.data_dirs)).filter(|_| !accepted);
     // A change in the real folders can come from the CLI in another window: no verdict, so the
     // next rewrite checks again. The runtime guard still reports it.
     if wrote_files.is_some() && matches!(checked, Some((_, Verdict::Passed))) {
@@ -129,8 +131,13 @@ fn version_then_rewrite(
     text: &str,
     cancel: &Cancel,
     checked: &mut Option<(String, Verdict)>,
+    accepted: &mut bool,
 ) -> Result<String, Failure> {
     let setup = |message: String| Failure::new(ErrorKind::Setup, message);
+    let name = run.name;
+    let check_failed = |version: &str, entry: &str| {
+        Failure::check_failed(version.into(), t!("cli.check_failed", name = name, version = version, entry = entry))
+    };
     let version_args = vec![OsString::from("--version")];
     let supported = if run.verified.is_empty() {
         t!("cli.none_verified", name = run.name)
@@ -172,9 +179,8 @@ fn version_then_rewrite(
         let Some(first_use) = &run.first_use else { return Err(not_verified(&version)) };
         match first_use.verdicts.get(&version) {
             Some(Verdict::Passed) => {}
-            Some(Verdict::Failed(entry)) => {
-                return Err(setup(t!("cli.check_failed", name = run.name, version = version, entry = entry)));
-            }
+            Some(Verdict::Accepted(_)) => *accepted = true,
+            Some(Verdict::Failed(entry)) => return Err(check_failed(&version, entry)),
             Some(Verdict::Allowed) => {
                 let temp_folder = |_| Failure::new(ErrorKind::Other, t!("provider.temp_folder"));
                 let (dir, before) = match &first_use.config {
@@ -226,7 +232,7 @@ fn version_then_rewrite(
         let entry = entry.map_or_else(|| ".".into(), |c| c.as_os_str().to_string_lossy().into_owned());
         *checked = Some((version.clone(), Verdict::Failed(entry.clone())));
         // The answer is dropped: this version keeps history.
-        return Err(setup(t!("cli.check_failed", name = run.name, version = version, entry = entry)));
+        return Err(check_failed(&version, &entry));
     }
     // A run that failed for another reason did not show a clean answer; the next rewrite checks again.
     if answer.is_ok() {
