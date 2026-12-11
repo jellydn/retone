@@ -60,7 +60,7 @@ fn main() {
         .accessory()
         .windowless()
         .keep_running()
-        .configured_options(WindowOptions::launcher_panel())
+        .window_options(WindowOptions::launcher_panel())
         // The panel loses key focus when the user clicks elsewhere: they moved on, so cancel.
         // Nothing changes on cancel (an in-flight Replace still finishes, see `flow.rs`).
         .on_focus(|p, focused, tx| {
@@ -75,7 +75,8 @@ fn main() {
         poll: Some(|s, _, _| s.poll()),
         ..AppSpec::new("Retone Settings", (820.0, 560.0), SettingsUi::default, settings::view::view)
     };
-    let hidden = WindowOptions { visible: false, ..Default::default() };
+    let mut hidden = WindowOptions::default();
+    hidden.visible = false;
     let (settings, _settings_window) = app.window(WindowSpec::new("settings", settings_spec).options(hidden));
 
     // Headless renders keep each window's own state, so `--scene` shows exactly that scene;

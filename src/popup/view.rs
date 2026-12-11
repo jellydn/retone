@@ -223,7 +223,7 @@ fn action(label: &str, shortcut: &str, variant: ButtonVariant, event: fn() -> Ev
     Button::new(label)
         .variant(variant)
         .shortcut(shortcut)
-        .on_press_tx(move |p: &mut Popup, tx: &mut Tx| p.step(event(), tx))
+        .on_press(move |p: &mut Popup, tx: &mut Tx| p.step(event(), tx))
         .build(k)
 }
 
@@ -246,7 +246,7 @@ fn notice_body(p: &Popup, k: &Kit, notice: &Notice) -> El {
             0,
             Button::new(t!("popup.open_settings"))
                 .variant(ButtonVariant::Outline)
-                .on_press_tx(|p: &mut Popup, tx: &mut Tx| p.open_settings(tx))
+                .on_press(|p: &mut Popup, tx: &mut Tx| p.open_settings(tx))
                 .build(k),
         );
     }
@@ -430,7 +430,7 @@ fn failure_actions(k: &Kit, kind: ErrorKind) -> Vec<El> {
         Button::new(t!("popup.open_settings"))
             .variant(variant)
             .shortcut(shortcut)
-            .on_press_tx(|p: &mut Popup, tx: &mut Tx| p.open_settings(tx))
+            .on_press(|p: &mut Popup, tx: &mut Tx| p.open_settings(tx))
             .build(k)
     };
     match kind {
@@ -449,7 +449,7 @@ fn failure_actions(k: &Kit, kind: ErrorKind) -> Vec<El> {
             Button::new(t!("popup.check_version"))
                 .variant(ButtonVariant::Contrast)
                 .shortcut("↩")
-                .on_press_tx(|p: &mut Popup, tx: &mut Tx| p.allow_check(tx))
+                .on_press(|p: &mut Popup, tx: &mut Tx| p.allow_check(tx))
                 .build(k),
         ],
         ErrorKind::Empty | ErrorKind::Timeout | ErrorKind::Other => {
@@ -488,7 +488,7 @@ fn style_picker(k: &Kit, current: &Style) -> El {
         let key = (index + 1).to_string();
         row = row.child(
             chip(key.clone(), style.name(), on)
-                .on_press_tx(move |p: &mut Popup, tx: &mut Tx| p.step(Event::ChangeStyle(chosen.clone()), tx))
+                .on_press(move |p: &mut Popup, tx: &mut Tx| p.step(Event::ChangeStyle(chosen.clone()), tx))
                 .build(k)
                 // The digit in the visible label is the key; read the name, state and key apart.
                 .label(t!("popup.style_label", name = style.name()))
