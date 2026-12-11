@@ -1,3 +1,11 @@
+## Retone 1.0.5 — 2026-12-11
+
+- **Faster Local AI with models that think anyway.** Local requests now also send `thinking_budget_tokens: 0`, next to `reasoning_effort: "none"`. llama-server and Llama.app use it to stop models that ignored the old switch. gpt-oss-20b now takes 1.9 s per rewrite (was 6.4 s) and LFM 2.5 24B-A2B about 1.2 s (was 6 to 18 s). Other servers ignore the field.
+- **Recommended local models by memory.** The guide now names a pick for each Mac: Gemma 4 E4B for 16 GB, Gemma 4 26B-A4B for 32 GB, with first-token times, speed and memory from a bench on an M1 Max.
+- **Updated Rune and dependencies.**
+
+Still ad-hoc signed: grant Accessibility again after each update (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
 ## Retone 1.0.4 — 2026-12-01
 
 - **Automatic updates (DMG and ZIP installs).** Retone now checks for updates once a day, or when you choose **Check for Updates…** in the menu-bar item. It asks before it installs one, and replaces the app in place. The feed is https://jellydn.github.io/retone/appcast.xml.
