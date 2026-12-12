@@ -133,6 +133,34 @@ fn opencode_keeps_its_data_in_memory_and_in_the_temp_folder() {
 }
 
 #[test]
+fn opencode_gets_stored_api_keys_through_its_private_config() {
+    let stub = Stub::new("2.3.0", "cat \"$OPENCODE_CONFIG\" > \"$(dirname \"$0\")/home/record/config\"; echo 'Done.'");
+    let db = stub.home.join(".local/share/opencode/opencode.db");
+    let sql =
+        "CREATE TABLE credential (id text, integration_id text, value text, active integer, time_updated integer);
+        INSERT INTO credential VALUES ('1', 'anthropic', '{\"type\":\"key\",\"key\":\"sk-old\"}', NULL, 1);
+        INSERT INTO credential VALUES ('2', 'anthropic', '{\"type\":\"key\",\"key\":\"sk-new\"}', 1, 0);
+        INSERT INTO credential VALUES ('3', 'github-copilot', '{\"type\":\"oauth\",\"access\":\"a\"}', 1, 2);";
+    let made = std::process::Command::new("/usr/bin/sqlite3").arg(&db).arg(sql).status().expect("sqlite3");
+    assert!(made.success());
+    let out = opencode::rewrite(
+        opencode::VERIFIED,
+        None,
+        &stub.program,
+        "anthropic/claude",
+        prompt(),
+        SECRET,
+        &Cancel::default(),
+        &stub.home,
+    );
+    assert_eq!(out.answer, Ok("Done.".into()));
+    let config: serde_json::Value = serde_json::from_str(&stub.record("config")).expect("config is JSON");
+    assert_eq!(config["provider"]["anthropic"]["options"]["apiKey"], "sk-new", "the active login wins");
+    assert!(config["provider"].get("github-copilot").is_none(), "OAuth logins cannot go in the config");
+    assert_eq!(config["default_agent"], "retone");
+}
+
+#[test]
 fn claude_code_runs_without_sessions_tools_or_hooks() {
     let stub = Stub::new("2.1.66", "echo 'Done.'");
     let out = claude::rewrite(

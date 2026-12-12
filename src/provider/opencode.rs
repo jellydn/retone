@@ -119,11 +119,12 @@ pub fn list_models(program: &Path, home: &Path) -> Result<Vec<String>, String> {
 fn private_env(workdir: &WorkDir, home: &Path) -> Option<Vec<(&'static str, OsString)>> {
     let config = workdir.path().join("opencode.json");
     let data = workdir.path().join("data");
-    if std::fs::write(&config, CONFIG).is_err() || std::fs::create_dir_all(data.join("opencode")).is_err() {
+    let text = config_with_keys(stored_api_keys(home))?;
+    if std::fs::write(&config, text).is_err() || std::fs::create_dir_all(data.join("opencode")).is_err() {
         return None;
     }
     // Moving the data folder also hides OpenCode's login file; a copy in the temp folder keeps
-    // connected providers working and is deleted with the folder.
+    // connected providers working (OpenCode 2.3.0) and is deleted with the folder.
     let auth = home.join(".local/share/opencode/auth.json");
     if auth.is_file() {
         std::fs::copy(&auth, data.join("opencode/auth.json")).ok();
@@ -139,6 +140,48 @@ fn private_env(workdir: &WorkDir, home: &Path) -> Option<Vec<(&'static str, OsSt
         ("OPENCODE_DISABLE_CLAUDE_CODE", "1".into()),
         ("OPENCODE_DISABLE_AUTOUPDATE", "1".into()),
     ])
+}
+
+/// OpenCode 2.5.1 keeps logins in the `credential` table of `opencode.db` and skips its `auth.json`
+/// import for an in-memory database, so the private config carries the stored API keys. OAuth
+/// logins have no such path. Newer and active rows come last, so they win.
+fn stored_api_keys(home: &Path) -> Vec<(String, String)> {
+    let db = home.join(".local/share/opencode/opencode.db");
+    if !db.is_file() {
+        return Vec::new();
+    }
+    let query = "SELECT integration_id AS id, json_extract(value, '$.key') AS key FROM credential \
+                 WHERE json_extract(value, '$.type') = 'key' ORDER BY coalesce(active, 0), time_updated";
+    // `immutable=1` takes no lock and leaves `opencode.db-shm` alone, which a plain read-only open
+    // changes, so the file-write guard stays quiet. It skips the WAL: a login OpenCode has not
+    // checkpointed yet shows up on a later rewrite.
+    let output = std::process::Command::new("/usr/bin/sqlite3")
+        .args(["-readonly", "-json"])
+        .arg(format!("file:{}?immutable=1", db.display()))
+        .arg(query)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    #[derive(serde::Deserialize)]
+    struct Row {
+        id: Option<String>,
+        key: Option<String>,
+    }
+    // An empty result prints nothing, and an older database has no `credential` table.
+    let rows: Vec<Row> = output.ok().and_then(|out| serde_json::from_slice(&out.stdout).ok()).unwrap_or_default();
+    rows.into_iter().filter_map(|row| Some((row.id?, row.key?))).collect()
+}
+
+fn config_with_keys(keys: Vec<(String, String)>) -> Option<String> {
+    if keys.is_empty() {
+        return Some(CONFIG.to_string());
+    }
+    let mut config: serde_json::Value = serde_json::from_str(CONFIG).ok()?;
+    let providers = config.as_object_mut()?.entry("provider").or_insert_with(|| serde_json::json!({}));
+    for (id, key) in keys {
+        providers[id] = serde_json::json!({ "options": { "apiKey": key } });
+    }
+    Some(config.to_string())
 }
 
 fn data_dirs(home: &Path) -> Vec<PathBuf> {
