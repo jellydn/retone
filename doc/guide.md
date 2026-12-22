@@ -86,6 +86,7 @@ A Mac with more memory can run a larger model. We tested five models from [Llama
 
 - **16 GB Mac: Gemma 4 E4B.** It has the fastest first token, uses the least memory, and wrote as well as Gemma 4 12B.
 - **32 GB Mac: Gemma 4 26B-A4B.** It has the fastest rewrite and the most exact Fix. If you rewrite paragraphs that must stay paragraphs, Gemma 4 E4B is also a good choice here.
+- **Serving another Mac over LAN or Tailscale while large apps run: Gemma 4 E4B.** A virtual machine, a container or a browser can leave about 2 GB free for the model. Gemma 4 26B-A4B then sent a few tokens per minute and reached the 60 s limit, while Gemma 4 E4B answered a Tailscale request in 3.9 s from a cold load (first token 3.5 s) and 0.3 s when loaded.
 - LFM 2.5 24B-A2B is fast, but it wrote worse than Gemma 4.
 
 Every answer of the three Gemma models and Ministral 3 8B passed Retone's checks for Clear, Fix and Professional (`retone --eval-styles --style ID`), with no invented details. The first rewrite after you change the style can take up to 1 s longer, because the server reads the new prompt. The first rewrite with a model also waits while Llama.app loads it: 5 s for Gemma 4 E4B, 11 s for Gemma 4 26B-A4B. Llama.app offers these Gemma models also as Q8_0; that file needs about twice the memory, so Gemma 4 26B-A4B Q8_0 does not fit 32 GB.
