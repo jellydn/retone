@@ -1,3 +1,17 @@
+## Retone 1.0.7 — 2026-12-22
+
+- **The popup says when the model is loading.** A large model can take 10 to 20 s to load before its first token. After 5 s without a reply, the popup now says **Waiting for the model to load…** instead of a plain "Rewriting…". Esc and Retry still stop the request at once. The 60 s limit does not change.
+- **A local server that cannot load the model fails in 15 s, not 60 s.** If Llama.app cannot start a model (for example after Homebrew upgraded `llama.cpp` while it ran), it keeps the request open and never answers. Retone now asks the server for the model's state after 15 s and stops with a message that says to restart the server or Llama.app. A model that reports "loading" keeps the full 60 s. Servers that report no state (Ollama, LM Studio, llama-server) are not affected.
+- **OpenCode logins stored in its database now work.** OpenCode 2.5.1 keeps logins in `opencode.db` and ignores `auth.json` when the database is in memory, so Retone's OpenCode runs saw no login. Retone now reads the stored API keys and passes them in its private config, which it deletes after the run. OAuth logins (such as OpenCode Go or GitHub Copilot) still cannot reach an in-memory database, so they do not work yet.
+- **`retone --cli-check --program PATH`** checks one named install. A login shell can find an older OpenCode before the one you use; this option, and `CLI_PROGRAM` in `scripts/cli-history-check.sh`, gate the install you name.
+- **Pi 1.9.1 is verified** for no-history use, next to 1.5.2 to 1.7.0.
+- **Guide:** Llama.app needs a restart after a `brew upgrade` of `llama.cpp`; pick Gemma 4 E4B on a Mac that serves another Mac over Tailscale while a VM or other large apps run.
+- **Updated Rune and dependencies.**
+
+Not verified yet in this release: **OpenCode 2.5.1**. Its no-history check did not finish, because every free OpenCode model was at its limit or down. It runs only after you press **Use anyway**, as in 1.0.6.
+
+Still ad-hoc signed: grant Accessibility again after each update (System Settings → Privacy & Security → Accessibility: remove Retone, then add it again).
+
 ## Retone 1.0.6 — 2026-12-11
 
 - **Use a CLI version that failed Retone's check, if you choose to.** When a CLI version saves files during Retone's check (for example Codex 0.172.0 saves SQLite databases that can hold prompts), the popup now names those files and offers **Use anyway**. Only a click accepts it; ↩ opens the model picker. Retone saves the choice for that version only, so a new version is checked again. That CLI can then keep the files it saves, which can include your text. Retone itself still saves no text. Undo it in Settings → Privacy → **Check again**.
