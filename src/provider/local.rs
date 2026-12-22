@@ -79,6 +79,12 @@ const BODY_LIMIT: u64 = 1024 * 1024;
 
 /// No reply by then: most often the server is loading the model, and the popup says so.
 const SLOW_START: Duration = if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(5) };
+/// No reply by then: ask the server whether it loads the model at all. A healthy cold load of
+/// Gemma 4 26B-A4B through Llama.app reported "loading" for 18 s; a router that could not start
+/// its model reported "unloaded" and kept the request open until the deadline.
+const LOAD_CHECK: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(15) };
+/// The status check must not use up the rewrite's own deadline.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The API key for one request. Debug never prints it, so it cannot end up in a log line.
 #[derive(Clone, PartialEq, Eq)]
@@ -272,7 +278,7 @@ pub fn rewrite(
     }
     let agent = agent(&endpoint);
     let auth = key.map(|ApiKey(key)| format!("Bearer {key}"));
-    // On its own thread, so this one can report a slow server and see a cancel while it waits for
+    // On its own thread, so this one can check a slow server and see a cancel while it waits for
     // the reply. A thread left behind ends at the agent's deadline.
     let (reply, replied) = mpsc::channel();
     let (sender, url, header) = (agent.clone(), format!("{endpoint}/chat/completions"), auth.clone());
@@ -284,7 +290,7 @@ pub fn rewrite(
         reply.send(request.send_json(&body)).ok();
     });
     let started = rune_core::time::now();
-    let mut told = false;
+    let (mut told, mut checked) = (false, false);
     let mut response = loop {
         match replied.recv_timeout(Duration::from_millis(100)) {
             Ok(result) => break result.map_err(|e| unreachable_failure(&e))?,
@@ -294,9 +300,16 @@ pub fn rewrite(
         if cancel.is_cancelled() {
             return Err(Failure::cancelled());
         }
-        if !told && started.elapsed() >= SLOW_START {
+        let waited = started.elapsed();
+        if !told && waited >= SLOW_START {
             told = true;
             on_progress(Progress::Waiting);
+        }
+        if !checked && waited >= LOAD_CHECK {
+            checked = true;
+            if model_status(&agent, &endpoint, model, auth.as_deref()).as_deref() == Some("unloaded") {
+                return Err(Failure::new(ErrorKind::Unreachable, t!("local.not_loading")));
+            }
         }
     };
     let status = response.status();
@@ -337,6 +350,20 @@ pub fn rewrite(
         }
     }
     finish(&answer, text)
+}
+
+/// The model's state as llama-server's router (Llama.app) reports it in `/models`, such as
+/// "loading" or "unloaded". Other servers report none, and keep the full deadline.
+fn model_status(agent: &ureq::Agent, endpoint: &str, model: &str, auth: Option<&str>) -> Option<String> {
+    let mut request = agent.get(format!("{endpoint}/models")).config().timeout_global(Some(STATUS_TIMEOUT)).build();
+    if let Some(auth) = auth {
+        request = request.header("Authorization", auth);
+    }
+    let mut response = request.call().ok()?;
+    let body: Value = response.body_mut().with_config().limit(BODY_LIMIT).read_json().ok()?;
+    let entry = body["data"].as_array()?.iter().find(|entry| entry["id"] == model)?;
+    let status = &entry["status"];
+    status["value"].as_str().or(status.as_str()).map(str::to_string)
 }
 
 fn finish(answer: &str, text: &str) -> Result<String, Failure> {

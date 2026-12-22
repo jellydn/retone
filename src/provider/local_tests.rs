@@ -360,3 +360,19 @@ fn a_slow_server_reports_waiting_and_a_model_that_loads_still_answers() {
         assert_eq!(*seen.lock().expect("lock"), [true], "one Waiting before the answer: {status}");
     }
 }
+
+#[test]
+fn a_model_the_server_does_not_load_fails_early_with_a_restart_hint() {
+    // Llama.app after its llama.cpp was upgraded under it: "unloaded", and the request hangs.
+    let endpoint = slow_router(json!({ "value": "unloaded" }), std::time::Duration::from_secs(30));
+    let started = rune_core::time::now();
+    let failure = rewrite(&endpoint, "m", None, &Style::Clear, "done", None, &Cancel::default(), &|_| {}).unwrap_err();
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "not at the 60 s deadline");
+    assert_eq!(failure.kind, ErrorKind::Unreachable);
+    assert!(failure.message.contains("Restart the server"), "{failure}");
+
+    let endpoint = slow_router(json!({ "value": "loading" }), std::time::Duration::from_secs(30));
+    let cancel = Cancel::default();
+    let failure = rewrite(&endpoint, "m", None, &Style::Clear, "done", None, &cancel, &|_| cancel.cancel());
+    assert_eq!(failure.map_err(|f| f.message), Err("Cancelled.".into()), "Esc stops the wait");
+}

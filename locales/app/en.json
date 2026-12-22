@@ -53,6 +53,7 @@
   "local.invalid": "This address is not valid.",
   "local.needs_network": "Turn on \"Allow LAN and Tailscale servers\" to use an address outside this Mac.",
   "local.not_private": "Retone accepts only addresses on this Mac or on a private network (LAN or Tailscale), so it did not send the text.",
+  "local.not_loading": "The local server did not start loading the model. Restart the server (or quit and reopen Llama.app), then press Retry.",
   "local.public": "Retone accepts only addresses on this Mac or on a private network (LAN or Tailscale).",
   "local.scheme": "Use an http:// or https:// address, such as http://127.0.0.1:11434/v1.",
   "local.status": "The server answered {{status}}: {{detail}}",
