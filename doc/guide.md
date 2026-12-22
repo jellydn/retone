@@ -113,4 +113,6 @@ llama-server -m ~/models/qwen2.5-3b-instruct-q4_k_m.gguf --host 0.0.0.0 --port 8
 
 [Llama.app](https://llama.app) is a menu-bar app from the llama.cpp team. It serves an OpenAI-compatible API at `localhost:9931/v1`, with no API key.
 
-- Install a model in Llama.app, then choose the **Llama.app** preset and **List** in the **Model** row. Llama.app lists every installed model, such as `Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M`, and loads the one Retone asks for. The first rewrite with a model waits while Llama.app loads it.
+- Install a model in Llama.app, then choose the **Llama.app** preset and **List** in the **Model** row. Llama.app lists every installed model, such as `Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M`, and loads the one Retone asks for. The first rewrite with a model waits while Llama.app loads it, and the popup shows **Waiting for the model to load…** after 5 s.
+- Llama.app unloads a model after 5 minutes without use, and loads it again on the next rewrite. If Homebrew upgrades `llama.cpp` while Llama.app runs, Llama.app cannot start a model again until you quit and reopen it: the request waits and the model stays "unloaded". After 15 s, Retone stops the rewrite and tells you to restart the server. Quit and reopen Llama.app after each `brew upgrade` that updates `llama.cpp`.
+- A Mac that is low on memory loads and runs a model slowly. If rewrites stop part way or reach the 60 s limit, close large apps or virtual machines on the Mac that runs Llama.app, or choose a smaller model.
