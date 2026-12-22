@@ -1,6 +1,6 @@
 cask "retone" do
-  version "1.0.6"
-  sha256 "861a53362c959e9e4985b1490c7485267676e245716dc5468a16e4c72293f4a1"
+  version "1.0.7"
+  sha256 "5bcde04dd02a745d6c1ea8e8c665066fcc4dd87ee67669827a6843d31325473b"
 
   url "https://github.com/jellydn/retone/releases/download/v#{version}/Retone-#{version}.dmg"
   name "Retone"

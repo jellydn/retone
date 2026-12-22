@@ -5,14 +5,14 @@
     <link>https://github.com/jellydn/retone</link>
     <language>en</language>
     <item>
-      <title>Version 1.0.6</title>
-      <link>https://github.com/jellydn/retone/releases/tag/v1.0.6</link>
-      <sparkle:releaseNotesLink>https://github.com/jellydn/retone/releases/tag/v1.0.6</sparkle:releaseNotesLink>
-      <sparkle:version>1.0.6</sparkle:version>
-      <sparkle:shortVersionString>1.0.6</sparkle:shortVersionString>
+      <title>Version 1.0.7</title>
+      <link>https://github.com/jellydn/retone/releases/tag/v1.0.7</link>
+      <sparkle:releaseNotesLink>https://github.com/jellydn/retone/releases/tag/v1.0.7</sparkle:releaseNotesLink>
+      <sparkle:version>1.0.7</sparkle:version>
+      <sparkle:shortVersionString>1.0.7</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 11 Dec 2026 04:27:23 +0000</pubDate>
-      <enclosure url="https://github.com/jellydn/retone/releases/download/v1.0.6/Retone-1.0.6.dmg" sparkle:edSignature="6zIYm2ovDQ78drsxgq0miBu0b0QJITLUX0fACu16BHhY9ewoyBPlOUSfGtnUFbruDkw1Dw5rt8sGHcbIbtiXAA==" length="20202512" type="application/octet-stream" />
+      <pubDate>Tue, 22 Dec 2026 03:49:31 +0000</pubDate>
+      <enclosure url="https://github.com/jellydn/retone/releases/download/v1.0.7/Retone-1.0.7.dmg" sparkle:edSignature="jjK7fktrLFQb4TQSj33Os0Hm0pvcEMSteLPRbpxb7YV2WjrncTe+Z6KGhkD8c1wxN5P9bCN4d+gsu95ZlZhnCA==" length="22942880" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
