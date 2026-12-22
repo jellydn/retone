@@ -270,7 +270,8 @@ fn sse(deltas: &[&str]) -> String {
 fn a_streamed_answer_reports_the_text_so_far_and_ends_clean() {
     let (endpoint, _) = stub_typed("200 OK", "text/event-stream", &sse(&["```\nHi", " team", ".\n```"]));
     let seen = std::sync::Mutex::new(Vec::new());
-    let answer = rewrite(&endpoint, "m", None, &Style::Clear, "hi team", None, &Cancel::default(), &|so_far| {
+    let answer = rewrite(&endpoint, "m", None, &Style::Clear, "hi team", None, &Cancel::default(), &|progress| {
+        let Progress::Text(so_far) = progress else { return };
         seen.lock().expect("lock").push(so_far.to_string());
     });
     // Partials are raw; only the final answer loses the fence.
@@ -300,4 +301,62 @@ fn a_streamed_runaway_stops_at_the_cap_and_a_cancel_stops_reading() {
         rewrite(&endpoint, "m", None, &Style::Clear, "hi", None, &cancel, &|_| {}).map_err(|f| f.message),
         Err("Cancelled.".into())
     );
+}
+
+/// A server like Llama.app's router: `/models` answers at once with `status`, the chat request
+/// gets its answer only after `delay`.
+fn slow_router(status: Value, delay: std::time::Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let status = status.clone();
+            thread::spawn(move || {
+                let mut reader = BufReader::new(stream);
+                let (mut first, mut length) = (String::new(), 0);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                    if first.is_empty() {
+                        first = line.clone();
+                    }
+                    if line == "\r\n" {
+                        break;
+                    }
+                }
+                reader.read_exact(&mut vec![0; length]).ok();
+                let body = if first.starts_with("GET /v1/models") {
+                    json!({ "data": [{ "id": "m", "status": status }] }).to_string()
+                } else {
+                    thread::sleep(delay);
+                    json!({ "choices": [{ "message": { "content": "Done." } }] }).to_string()
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                reader.get_mut().write_all(response.as_bytes()).ok();
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}/v1")
+}
+
+#[test]
+fn a_slow_server_reports_waiting_and_a_model_that_loads_still_answers() {
+    // Llama.app while it loads, and a server that reports no status (Ollama, LM Studio).
+    for status in [json!({ "value": "loading" }), Value::Null] {
+        let endpoint = slow_router(status.clone(), std::time::Duration::from_millis(600));
+        let seen = std::sync::Mutex::new(Vec::new());
+        let answer = rewrite(&endpoint, "m", None, &Style::Clear, "done", None, &Cancel::default(), &|progress| {
+            seen.lock().expect("lock").push(progress == Progress::Waiting);
+        });
+        assert_eq!(answer, Ok("Done.".into()), "{status}");
+        assert_eq!(*seen.lock().expect("lock"), [true], "one Waiting before the answer: {status}");
+    }
 }

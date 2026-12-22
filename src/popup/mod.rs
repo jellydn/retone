@@ -21,6 +21,9 @@ use std::sync::{Arc, Mutex};
 /// Fixed size, so placement is exact before the first frame; long text scrolls inside.
 pub const SIZE: (f64, f64) = (440.0, 300.0);
 
+/// The latest progress of the running request: its text so far, or None while it waits.
+type RequestProgress = (Attempt, Option<String>);
+
 pub struct Popup {
     pub flow: Flow,
     pub config: Config,
@@ -52,7 +55,7 @@ pub struct Popup {
     /// The last announcement, so a screen reader hears each change once.
     last_spoken: Option<String>,
     /// The newest streamed text and its attempt, written by the request worker.
-    partial: Arc<Mutex<Option<(Attempt, String)>>>,
+    partial: Arc<Mutex<Option<RequestProgress>>>,
     waker: Option<rune::Waker>,
 }
 
@@ -358,8 +361,10 @@ impl Popup {
         }
         // Before the final answer, so a last partial never lands after it.
         let partial = self.partial.lock().map(|mut slot| slot.take()).unwrap_or_default();
-        if let Some((attempt, text)) = &partial {
-            self.step(Event::Partial { attempt: *attempt, text: text.clone() }, tx);
+        match &partial {
+            Some((attempt, Some(text))) => self.step(Event::Partial { attempt: *attempt, text: text.clone() }, tx),
+            Some((attempt, None)) => self.step(Event::Waiting { attempt: *attempt }, tx),
+            None => {}
         }
         let Some((attempt, outcome)) = self.request.take() else { return listed || partial.is_some() };
         if let (Some(folder), Some(provider), Some(links)) = (&outcome.wrote_files, &self.provider, &self.links) {
@@ -484,15 +489,19 @@ impl Popup {
                 if let (Some(revision), Some(shared)) = (provider::check_revision(provider.kind()), &shared) {
                     env.verdicts = consent::verdicts(&shared.prefs(), provider.kind(), revision);
                 }
-                let on_partial = |so_far: &str| {
+                let on_progress = |progress: provider::Progress| {
+                    let text = match progress {
+                        provider::Progress::Waiting => None,
+                        provider::Progress::Text(so_far) => Some(so_far.to_string()),
+                    };
                     if let Ok(mut slot) = partial.lock() {
-                        *slot = Some((attempt, so_far.to_string()));
+                        *slot = Some((attempt, text));
                     }
                     if let Some(wake) = &waker {
                         wake();
                     }
                 };
-                (attempt, provider.rewrite(&style, &text, retry.as_ref(), &cancel, &env, &on_partial))
+                (attempt, provider.rewrite(&style, &text, retry.as_ref(), &cancel, &env, &on_progress))
             },
         );
     }

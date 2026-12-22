@@ -24,6 +24,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub const DEADLINE: Duration = Duration::from_secs(60);
+
+/// What a running rewrite reports before its answer is complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Progress<'a> {
+    /// The server has not answered after a few seconds; most often it is loading the model.
+    Waiting,
+    /// All text so far.
+    Text(&'a str),
+}
+
 /// Longest error text shown in the popup.
 const ERROR_LIMIT: usize = 300;
 
@@ -96,7 +106,7 @@ impl Provider {
     }
 
     /// Runs one rewrite. Blocking: call it from a worker, never the frame loop. Only the local
-    /// provider streams; `on_partial` gets its text so far. CLI answers arrive whole.
+    /// provider streams and reports progress to `on_progress`. CLI answers arrive whole.
     pub fn rewrite(
         &self,
         style: &Style,
@@ -104,14 +114,14 @@ impl Provider {
         retry: Option<&Retry>,
         cancel: &Cancel,
         env: &Env,
-        on_partial: &dyn Fn(&str),
+        on_progress: &dyn Fn(Progress),
     ) -> Outcome {
         // The CLIs take no sampling options, so for them a retry is only the prompt's hint.
         let prompt = || styles::build_single(style, text, retry.and_then(|retry| retry.previous.as_deref()));
         let home = &env.home;
         match self {
             Provider::Local { endpoint, model } => Outcome::answer(
-                local::rewrite(endpoint, model, env.local_api_key.as_ref(), style, text, retry, cancel, on_partial)
+                local::rewrite(endpoint, model, env.local_api_key.as_ref(), style, text, retry, cancel, on_progress)
                     .map_err(|failure| failure.redacted(text, home.to_str())),
             ),
             Provider::Pi { model } => {

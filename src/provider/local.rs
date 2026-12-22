@@ -8,12 +8,14 @@
 //! An optional API key (llama-server `--api-key`) is sent as a Bearer token; it lives in the
 //! Keychain, never in prefs. Retone stores no text (the server may log on its side).
 
-use super::{Cancel, DEADLINE, ErrorKind, Failure, Retry, answer_cap};
+use super::{Cancel, DEADLINE, ErrorKind, Failure, Progress, Retry, answer_cap};
 use crate::i18n::Key;
 use crate::styles::{self, Style};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::net::IpAddr;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 use ureq::config::Config;
 use ureq::http::Uri;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -74,6 +76,9 @@ const RETRY_TEMPERATURE: f64 = 0.8;
 
 /// Largest response body read, far above any capped answer; protects against a broken server.
 const BODY_LIMIT: u64 = 1024 * 1024;
+
+/// No reply by then: most often the server is loading the model, and the popup says so.
+const SLOW_START: Duration = if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(5) };
 
 /// The API key for one request. Debug never prints it, so it cannot end up in a log line.
 #[derive(Clone, PartialEq, Eq)]
@@ -229,8 +234,9 @@ pub fn list_models(endpoint: &str, allow_network: bool, key: Option<&ApiKey>) ->
     Ok(models.iter().filter_map(|model| model["id"].as_str().map(str::to_string)).collect())
 }
 
-/// One rewrite, streamed: `on_partial` gets all text so far after each chunk, and a cancel stops
-/// reading at the next chunk. A server that ignores `stream` and sends one JSON answer still works.
+/// One rewrite, streamed: `on_progress` gets `Waiting` when the server is slow to answer, then all
+/// text so far after each chunk. A cancel stops the wait and the reading at the next chunk. A
+/// server that ignores `stream` and sends one JSON answer still works.
 // Each argument is one input of this request; a struct for them would be built in one place only.
 #[allow(clippy::too_many_arguments)]
 pub fn rewrite(
@@ -241,7 +247,7 @@ pub fn rewrite(
     text: &str,
     retry: Option<&Retry>,
     cancel: &Cancel,
-    on_partial: &dyn Fn(&str),
+    on_progress: &dyn Fn(Progress),
 ) -> Result<String, Failure> {
     // The opt-in was checked when the provider was built from the saved settings; this check
     // still refuses public addresses, and the resolver checks the addresses themselves.
@@ -264,11 +270,35 @@ pub fn rewrite(
         // llama-server and Ollama read `seed`; a new one each time, so two retries differ too.
         body["seed"] = json!(new_seed());
     }
-    let mut request = agent(&endpoint).post(format!("{endpoint}/chat/completions"));
-    if let Some(ApiKey(key)) = key {
-        request = request.header("Authorization", format!("Bearer {key}"));
-    }
-    let mut response = request.send_json(&body).map_err(|e| unreachable_failure(&e))?;
+    let agent = agent(&endpoint);
+    let auth = key.map(|ApiKey(key)| format!("Bearer {key}"));
+    // On its own thread, so this one can report a slow server and see a cancel while it waits for
+    // the reply. A thread left behind ends at the agent's deadline.
+    let (reply, replied) = mpsc::channel();
+    let (sender, url, header) = (agent.clone(), format!("{endpoint}/chat/completions"), auth.clone());
+    std::thread::spawn(move || {
+        let mut request = sender.post(url);
+        if let Some(header) = header {
+            request = request.header("Authorization", header);
+        }
+        reply.send(request.send_json(&body)).ok();
+    });
+    let started = rune_core::time::now();
+    let mut told = false;
+    let mut response = loop {
+        match replied.recv_timeout(Duration::from_millis(100)) {
+            Ok(result) => break result.map_err(|e| unreachable_failure(&e))?,
+            Err(RecvTimeoutError::Disconnected) => return Err(Failure::new(ErrorKind::Other, t!("local.failed"))),
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if cancel.is_cancelled() {
+            return Err(Failure::cancelled());
+        }
+        if !told && started.elapsed() >= SLOW_START {
+            told = true;
+            on_progress(Progress::Waiting);
+        }
+    };
     let status = response.status();
     let streamed = response.body().mime_type() == Some("text/event-stream");
     if !status.is_success() || !streamed {
@@ -303,7 +333,7 @@ pub fn rewrite(
             if answer.chars().count() > answer_cap(text) {
                 return Err(Failure::too_long(styles::clean_answer(&answer)));
             }
-            on_partial(&answer);
+            on_progress(Progress::Text(&answer));
         }
     }
     finish(&answer, text)

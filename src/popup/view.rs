@@ -36,6 +36,7 @@ pub fn spoken(p: &Popup) -> Option<(String, LiveRegion)> {
         State::Previewing { phase: Phase::Loading | Phase::Streaming(_), .. } => {
             Some((t!("popup.spoken.rewriting").into(), Polite))
         }
+        State::Previewing { phase: Phase::Waiting, .. } => Some((t!("popup.spoken.waiting").into(), Polite)),
         State::Previewing { phase: Phase::Failed(failure), .. } => {
             let error = format!("{} {}", failure.message, hint(p, failure));
             Some((t!("popup.spoken.failed", error = error), Assertive))
@@ -286,6 +287,7 @@ fn preview_body(p: &Popup, k: &Kit, original: &str, style: &Style, phase: &Phase
         added.into_iter().map(|r| Span::new(r.start, r.end).bg(k.c.success.bg, 1.0).color(k.c.success.fg)).collect();
     let (result, ready) = match phase {
         Phase::Loading => (loading(k, t!("popup.rewriting")), false),
+        Phase::Waiting => (loading(k, t!("popup.waiting")), false),
         Phase::Streaming(so_far) => {
             (scrolling(k, "rewrite", so_far, Vec::new(), true).label(t!("popup.rewrite_so_far")), false)
         }

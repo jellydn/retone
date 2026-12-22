@@ -92,6 +92,7 @@ pub const SCENES: &[Scene] = &[
         }
     }),
     ("loading-example", |p| previewing(p, Phase::Loading, true)),
+    ("waiting-example", |p| previewing(p, Phase::Waiting, true)),
     ("streaming-example", |p| previewing(p, Phase::Streaming("Hi team, the meeting has moved to Tue".into()), true)),
     ("error-example", |p| failed(p, Failure::new(ErrorKind::Timeout, "No answer within 60 s."))),
     // The screenshot case: a request with a link, answered instead of rewritten.

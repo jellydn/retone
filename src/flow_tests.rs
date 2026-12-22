@@ -242,6 +242,29 @@ fn a_streaming_preview_offers_no_replace_or_copy_until_the_answer_ends() {
     );
 }
 
+#[test]
+fn a_slow_server_shows_waiting_until_text_arrives_and_never_hides_text() {
+    let mut flow = Flow::new(Style::Clear);
+    let attempt = start(&mut flow, "text");
+    flow.step(Event::Waiting { attempt: Attempt(attempt.0 + 99) });
+    assert!(matches!(&flow.state, State::Previewing { phase: Phase::Loading, .. }), "an older request is ignored");
+    flow.step(Event::Waiting { attempt });
+    assert!(matches!(&flow.state, State::Previewing { phase: Phase::Waiting, .. }));
+    flow.step(Event::Partial { attempt, text: "Te".into() });
+    flow.step(Event::Waiting { attempt });
+    assert!(matches!(&flow.state, State::Previewing { phase: Phase::Streaming(t), .. } if t == "Te"));
+
+    let mut flow = Flow::new(Style::Clear);
+    let waiting = start(&mut flow, "x");
+    flow.step(Event::Waiting { attempt: waiting });
+    assert_eq!(effects(flow.step(Event::Retry))[0], Effect::CancelRequest, "a retry replaces the slow request");
+    assert_eq!(
+        effects(flow.step(Event::Cancel)),
+        vec![Effect::CancelRequest, Effect::ClosePopup],
+        "Esc stops the wait"
+    );
+}
+
 fn requested_retry(out: &[Effect]) -> Option<Retry> {
     match out.last() {
         Some(Effect::Request { retry, .. }) => retry.clone(),

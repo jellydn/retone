@@ -43,6 +43,8 @@ pub enum State {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Phase {
     Loading,
+    /// The server has not answered for a few seconds; most often it is loading the model.
+    Waiting,
     /// The answer so far, while the provider streams it. Replace and Copy wait for `Ready`.
     Streaming(String),
     Ready(String),
@@ -55,7 +57,7 @@ pub enum Phase {
 impl Phase {
     /// A request is still running: Esc, Retry or a style change must cancel it.
     pub fn is_running(&self) -> bool {
-        matches!(self, Phase::Loading | Phase::Streaming(_))
+        matches!(self, Phase::Loading | Phase::Waiting | Phase::Streaming(_))
     }
 }
 
@@ -88,6 +90,10 @@ pub enum Event {
         consented: bool,
     },
     ConsentGiven,
+    /// The provider has not answered for a few seconds.
+    Waiting {
+        attempt: Attempt,
+    },
     /// Part of a streamed answer: all text so far.
     Partial {
         attempt: Attempt,
@@ -174,6 +180,14 @@ impl Flow {
                 let (state, mut effects) = self.request(original, style, None);
                 effects.push(SaveConsent);
                 (state, effects)
+            }
+            // Only before any text: a late notice must not hide text that already arrived.
+            (
+                State::Previewing { attempt, original, style, phase: Phase::Loading, can_replace },
+                Event::Waiting { attempt: a },
+            ) if attempt == a => {
+                let phase = Phase::Waiting;
+                (State::Previewing { attempt, original, style, phase, can_replace }, Effects::none())
             }
             (
                 State::Previewing { attempt, original, style, phase, can_replace },

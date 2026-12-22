@@ -12,7 +12,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::provider::{Cancel, Env, Outcome, Provider, local};
+use crate::provider::{Cancel, Env, Outcome, Progress, Provider, local};
 use crate::styles::{PRESETS, Style, TONES};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -153,12 +153,12 @@ fn run(args: &[String]) -> Result<bool, String> {
     let rewrite = |style: &Style, text: &str| -> Timed {
         let start = rune_core::time::now();
         let first = Cell::new(None);
-        let on_partial = |_: &str| {
-            if first.get().is_none() {
+        let on_progress = |progress: Progress| {
+            if matches!(progress, Progress::Text(_)) && first.get().is_none() {
                 first.set(Some(start.elapsed()));
             }
         };
-        let Outcome { answer, .. } = provider.rewrite(style, text, None, &Cancel::default(), &env, &on_partial);
+        let Outcome { answer, .. } = provider.rewrite(style, text, None, &Cancel::default(), &env, &on_progress);
         let total = start.elapsed();
         // A server that does not stream sends the whole answer at once.
         let first = first.get().unwrap_or(total);
